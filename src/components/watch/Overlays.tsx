@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { motion } from 'motion/react';
 import {
   Activity,
   BarChart3,
@@ -36,7 +35,7 @@ import {
   StressAlertItem,
   WatchCaseFinish,
 } from '../../types';
-import { m3Shapes, m3Springs } from '../../styles/m3Tokens';
+import { m3Shapes } from '../../styles/m3Tokens';
 import { CurvedTimeText, WearScrollColumn, formatRelativeTime } from './WearPrimitives';
 import {
   ExpressiveButton,
@@ -709,15 +708,12 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
               </p>
             </div>
           ) : (
-            notifications.map((n, idx) => {
+            notifications.map((n) => {
               const vis = getVisuals(n);
               const Icon = vis.icon;
               return (
-                <motion.div
+                <div
                   key={n.id}
-                  initial={{ opacity: 0, y: -10, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  transition={{ ...m3Springs.defaultSpatial, delay: Math.min(idx * 0.04, 0.2) }}
                   className="rounded-[22px] border border-[#2B312F] bg-[#181C1B] p-3"
                 >
                   <div className="flex items-start gap-2.5">
@@ -766,7 +762,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                       </div>
                     </div>
                   </div>
-                </motion.div>
+                </div>
               );
             })
           )}

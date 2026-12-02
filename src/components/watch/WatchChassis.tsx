@@ -153,6 +153,7 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
     x: number;
     y: number;
     sheetDragOriginY: number;
+    startSheetY: number;
     lastX: number;
     lastY: number;
     lastTime: number;
@@ -176,6 +177,10 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
   const suppressClickTimerRef = useRef<number | null>(null);
   const topAnimRef = useRef<ReturnType<typeof animate> | null>(null);
   const botAnimRef = useRef<ReturnType<typeof animate> | null>(null);
+  const topAnimTokenRef = useRef(0);
+  const botAnimTokenRef = useRef(0);
+  const verticalOverlayRef = useRef(verticalOverlay);
+  verticalOverlayRef.current = verticalOverlay;
   const dragXAnimRef = useRef<ReturnType<typeof animate> | null>(null);
   const backPeekAnimRef = useRef<ReturnType<typeof animate> | null>(null);
   const gestureHandledOverlayRef = useRef<'none' | 'notifications' | 'settings' | null>(null);
@@ -197,6 +202,68 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
     };
   }, []);
 
+  const stopTopAnim = useCallback(() => {
+    topAnimTokenRef.current += 1;
+    topAnimRef.current?.stop();
+    topAnimRef.current = null;
+  }, []);
+
+  const stopBotAnim = useCallback(() => {
+    botAnimTokenRef.current += 1;
+    botAnimRef.current?.stop();
+    botAnimRef.current = null;
+  }, []);
+
+  const animateTopSheet = useCallback(
+    (targetY: number, velocity = 0, unmountWhenClosed = false) => {
+      stopTopAnim();
+      const token = topAnimTokenRef.current;
+      topAnimRef.current = animate(topSheetY, targetY, {
+        ...SHEET_SPRING,
+        velocity,
+        onComplete: () => {
+          if (token !== topAnimTokenRef.current) return;
+          topAnimRef.current = null;
+          if (
+            unmountWhenClosed &&
+            verticalOverlayRef.current === 'none' &&
+            pointerStartRef.current === null &&
+            topSheetY.get() <= -VIEWPORT_PX + 2
+          ) {
+            topSheetY.set(-VIEWPORT_PX);
+            setMountedSheet((cur) => (cur === 'notifications' ? 'none' : cur));
+          }
+        },
+      });
+    },
+    [stopTopAnim, topSheetY]
+  );
+
+  const animateBottomSheet = useCallback(
+    (targetY: number, velocity = 0, unmountWhenClosed = false) => {
+      stopBotAnim();
+      const token = botAnimTokenRef.current;
+      botAnimRef.current = animate(bottomSheetY, targetY, {
+        ...SHEET_SPRING,
+        velocity,
+        onComplete: () => {
+          if (token !== botAnimTokenRef.current) return;
+          botAnimRef.current = null;
+          if (
+            unmountWhenClosed &&
+            verticalOverlayRef.current === 'none' &&
+            pointerStartRef.current === null &&
+            bottomSheetY.get() >= VIEWPORT_PX - 2
+          ) {
+            bottomSheetY.set(VIEWPORT_PX);
+            setMountedSheet((cur) => (cur === 'settings' ? 'none' : cur));
+          }
+        },
+      });
+    },
+    [stopBotAnim, bottomSheetY]
+  );
+
   // Sync top/bottom vertical sheet animations whenever verticalOverlay state changes programmatically
   useEffect(() => {
     if (gestureHandledOverlayRef.current === verticalOverlay) {
@@ -206,38 +273,30 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
     gestureHandledOverlayRef.current = null;
 
     if (verticalOverlay === 'notifications') {
-      setMountedSheet('notifications');
-      topAnimRef.current?.stop();
-      botAnimRef.current?.stop();
+      stopBotAnim();
       bottomSheetY.set(VIEWPORT_PX);
-      topAnimRef.current = animate(topSheetY, 0, SHEET_SPRING);
+      setMountedSheet('notifications');
+      animateTopSheet(0, 0, false);
     } else if (verticalOverlay === 'settings') {
-      setMountedSheet('settings');
-      topAnimRef.current?.stop();
-      botAnimRef.current?.stop();
+      stopTopAnim();
       topSheetY.set(-VIEWPORT_PX);
-      botAnimRef.current = animate(bottomSheetY, 0, SHEET_SPRING);
+      setMountedSheet('settings');
+      animateBottomSheet(0, 0, false);
     } else {
-      topAnimRef.current?.stop();
-      botAnimRef.current?.stop();
       const topNeedClose = topSheetY.get() > -VIEWPORT_PX + 1;
       const botNeedClose = bottomSheetY.get() < VIEWPORT_PX - 1;
 
       if (topNeedClose) {
-        topAnimRef.current = animate(topSheetY, -VIEWPORT_PX, {
-          ...SHEET_SPRING,
-          onComplete: () => setMountedSheet((cur) => (cur === 'notifications' ? 'none' : cur)),
-        });
+        animateTopSheet(-VIEWPORT_PX, 0, true);
       } else {
+        stopTopAnim();
         topSheetY.set(-VIEWPORT_PX);
       }
 
       if (botNeedClose) {
-        botAnimRef.current = animate(bottomSheetY, VIEWPORT_PX, {
-          ...SHEET_SPRING,
-          onComplete: () => setMountedSheet((cur) => (cur === 'settings' ? 'none' : cur)),
-        });
+        animateBottomSheet(VIEWPORT_PX, 0, true);
       } else {
+        stopBotAnim();
         bottomSheetY.set(VIEWPORT_PX);
       }
 
@@ -245,7 +304,15 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
         setMountedSheet('none');
       }
     }
-  }, [verticalOverlay, topSheetY, bottomSheetY]);
+  }, [
+    verticalOverlay,
+    topSheetY,
+    bottomSheetY,
+    stopTopAnim,
+    stopBotAnim,
+    animateTopSheet,
+    animateBottomSheet,
+  ]);
 
   // Run GPU-composited directional entrance synchronously before paint
   useLayoutEffect(() => {
@@ -333,33 +400,32 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
       dragXAnimRef.current = animate(dragX, 0, { ...SHEET_SPRING, velocity: vx * 1000 });
     }
     if (verticalOverlay === 'notifications') {
-      topAnimRef.current?.stop();
-      topAnimRef.current = animate(topSheetY, 0, { ...SHEET_SPRING, velocity: vy * 1000 });
+      stopBotAnim();
+      bottomSheetY.set(VIEWPORT_PX);
+      animateTopSheet(0, vy * 1000, false);
     } else if (verticalOverlay === 'settings') {
-      botAnimRef.current?.stop();
-      botAnimRef.current = animate(bottomSheetY, 0, { ...SHEET_SPRING, velocity: vy * 1000 });
+      stopTopAnim();
+      topSheetY.set(-VIEWPORT_PX);
+      animateBottomSheet(0, vy * 1000, false);
     } else {
       if (topSheetY.get() > -VIEWPORT_PX + 1) {
-        topAnimRef.current?.stop();
-        topAnimRef.current = animate(topSheetY, -VIEWPORT_PX, {
-          ...SHEET_SPRING,
-          velocity: vy * 1000,
-          onComplete: () => setMountedSheet((cur) => (cur === 'notifications' ? 'none' : cur)),
-        });
+        animateTopSheet(-VIEWPORT_PX, vy * 1000, true);
+      } else {
+        stopTopAnim();
+        topSheetY.set(-VIEWPORT_PX);
       }
       if (bottomSheetY.get() < VIEWPORT_PX - 1) {
-        botAnimRef.current?.stop();
-        botAnimRef.current = animate(bottomSheetY, VIEWPORT_PX, {
-          ...SHEET_SPRING,
-          velocity: vy * 1000,
-          onComplete: () => setMountedSheet((cur) => (cur === 'settings' ? 'none' : cur)),
-        });
+        animateBottomSheet(VIEWPORT_PX, vy * 1000, true);
+      } else {
+        stopBotAnim();
+        bottomSheetY.set(VIEWPORT_PX);
       }
     }
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (e.pointerType === 'touch' && pointerStartRef.current !== null) return;
     const target = e.target as HTMLElement | null;
     if (target && target.closest('input, textarea, select, [data-no-swipe]') !== null) {
       pointerStartRef.current = null;
@@ -369,10 +435,18 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
     const scroller = target ? (target.closest('.wear-scroll') as HTMLElement | null) : null;
     const rect = e.currentTarget.getBoundingClientRect();
     const now = performance.now();
+    const initialSheetY =
+      verticalOverlay === 'notifications'
+        ? topSheetY.get()
+        : verticalOverlay === 'settings'
+        ? bottomSheetY.get()
+        : 0;
+
     pointerStartRef.current = {
       x: e.clientX,
       y: e.clientY,
       sheetDragOriginY: e.clientY,
+      startSheetY: initialSheetY,
       lastX: e.clientX,
       lastY: e.clientY,
       lastTime: now,
@@ -391,7 +465,13 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const start = pointerStartRef.current;
-    if (!start || panicActive) return;
+    if (!start || e.pointerId !== start.pointerId || panicActive) return;
+
+    if (start.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+      pointerStartRef.current = null;
+      if (start.swiped) snapDragBack();
+      return;
+    }
 
     // Ignore non-vertical modal overlays (like stress alert)
     if (overlayOpen && verticalOverlay === 'none') return;
@@ -430,25 +510,29 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
     const localStartY = (start.y - start.rect.top) * scaleFactor - BEZEL_INSET_PX;
 
     // Case 1: Vertical sheet (Notifications above OR Pixel Settings below) is open
-    // Full-screen + bezel surface area for fluid 1:1 vertical dragging with seamless scroll-to-dismiss handoff
+    // Unified 1:1 vertical scroll + seamless boundary-to-dismiss sliding for both mouse & touch
     if (verticalOverlay !== 'none') {
       const scroller = start.scroller;
       const maxScroll = scroller ? Math.max(0, scroller.scrollHeight - scroller.clientHeight) : 0;
       const hasOverflow = maxScroll > 3;
       const scrollerAtTop = !scroller || scroller.scrollTop <= 3;
       const scrollerAtBottom = !scroller || !hasOverflow || scroller.scrollTop >= maxScroll - 3;
-      const isMouseOrPen = start.pointerType !== 'touch';
 
       const captureVertical = (mode: 'y' | 'scroll') => {
         if (!start.swiped) {
           start.swiped = true;
-          topAnimRef.current?.stop();
-          botAnimRef.current?.stop();
+          stopTopAnim();
+          stopBotAnim();
           try {
             e.currentTarget.setPointerCapture(start.pointerId);
           } catch {
             // Ignore synthetic pointer capture failures
           }
+        }
+        if (mode === 'y' && start.axis !== 'y') {
+          start.sheetDragOriginY = start.axis === 'none' ? start.y : e.clientY;
+          start.startSheetY =
+            verticalOverlay === 'notifications' ? topSheetY.get() : bottomSheetY.get();
         }
         start.axis = mode;
       };
@@ -457,48 +541,36 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
       if (start.axis === 'none' && absY > 5 && absY > absX * 0.85) {
         if (verticalOverlay === 'notifications') {
           if (dy < 0) {
-            // Swiping UP on Notifications -> dismiss across 100% of screen on mouse, or bottom 60% / top 25% edge / at-bottom on touch
-            const inWideDismissZone =
-              isMouseOrPen ||
-              scrollerAtBottom ||
-              localStartY >= VIEWPORT_PX * 0.4 ||
-              localStartY <= VERTICAL_EDGE_ZONE_PX;
-            if (inWideDismissZone) {
-              start.sheetDragOriginY = start.y;
+            // Swiping UP on Notifications: dismiss immediately if at bottom or started in bottom 25% edge; otherwise scroll first
+            const inDismissEdge = localStartY >= VIEWPORT_PX - VERTICAL_EDGE_ZONE_PX;
+            if (scrollerAtBottom || inDismissEdge) {
               captureVertical('y');
             } else {
               captureVertical('scroll');
             }
           } else {
-            // Swiping DOWN on Notifications -> scroll back up if scrolled, else elastic rubber-band
+            // Swiping DOWN on Notifications: scroll back up if scrolled, else elastic rubber-band
             if (scroller && scroller.scrollTop > 3) {
               captureVertical('scroll');
             } else {
-              start.sheetDragOriginY = start.y;
               captureVertical('y');
             }
           }
         } else {
           // verticalOverlay === 'settings'
           if (dy > 0) {
-            // Swiping DOWN on Settings -> dismiss across 100% of screen on mouse, or top 60% / bottom 25% edge / at-top on touch
-            const inWideDismissZone =
-              isMouseOrPen ||
-              scrollerAtTop ||
-              localStartY <= VIEWPORT_PX * 0.6 ||
-              localStartY >= VIEWPORT_PX - VERTICAL_EDGE_ZONE_PX;
-            if (inWideDismissZone) {
-              start.sheetDragOriginY = start.y;
+            // Swiping DOWN on Settings: dismiss immediately if at top or started in top 25% edge; otherwise scroll first
+            const inDismissEdge = localStartY <= VERTICAL_EDGE_ZONE_PX;
+            if (scrollerAtTop || inDismissEdge) {
               captureVertical('y');
             } else {
               captureVertical('scroll');
             }
           } else {
-            // Swiping UP on Settings -> scroll down through settings categories, or elastic rubber-band at bottom
+            // Swiping UP on Settings: scroll down through categories if more content below, else elastic rubber-band
             if (scroller && !scrollerAtBottom) {
               captureVertical('scroll');
             } else {
-              start.sheetDragOriginY = start.y;
               captureVertical('y');
             }
           }
@@ -509,14 +581,12 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
         const nextTop = scroller.scrollTop - stepDy;
         if (verticalOverlay === 'notifications' && stepDy < 0 && nextTop >= maxScroll) {
           scroller.scrollTop = maxScroll;
-          // Seamless handoff into dismissing Notifications once the bottom of the list is reached
-          start.axis = 'y';
-          start.sheetDragOriginY = e.clientY;
+          // Seamless handoff into dismissing Notifications once bottom of list is reached
+          captureVertical('y');
         } else if (verticalOverlay === 'settings' && stepDy > 0 && nextTop <= 0) {
           scroller.scrollTop = 0;
-          // Seamless handoff into dismissing Settings once the top of the list is reached
-          start.axis = 'y';
-          start.sheetDragOriginY = e.clientY;
+          // Seamless handoff into dismissing Settings once top of list is reached
+          captureVertical('y');
         } else {
           scroller.scrollTop = Math.max(0, Math.min(maxScroll, nextTop));
           return;
@@ -525,19 +595,20 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
 
       if (start.axis === 'y') {
         const sheetDy = (e.clientY - start.sheetDragOriginY) * scaleFactor;
+        const rawNextY = start.startSheetY + sheetDy;
         if (verticalOverlay === 'notifications') {
-          if (sheetDy <= 0) {
-            topSheetY.set(Math.max(-VIEWPORT_PX, sheetDy));
+          if (rawNextY <= 0) {
+            topSheetY.set(Math.max(-VIEWPORT_PX, rawNextY));
           } else {
             // Subtle damped elastic pull when swiping down at top of Notifications
-            topSheetY.set(Math.min(26, sheetDy * 0.18));
+            topSheetY.set(Math.min(24, rawNextY * 0.18));
           }
         } else {
-          if (sheetDy >= 0) {
-            bottomSheetY.set(Math.min(VIEWPORT_PX, sheetDy));
+          if (rawNextY >= 0) {
+            bottomSheetY.set(Math.min(VIEWPORT_PX, rawNextY));
           } else {
             // Subtle damped elastic pull when swiping up at bottom of Settings
-            bottomSheetY.set(Math.max(-26, sheetDy * 0.18));
+            bottomSheetY.set(Math.max(-24, rawNextY * 0.18));
           }
         }
       }
@@ -577,8 +648,8 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
           start.axis = 'y';
           start.sheetDragOriginY = start.y;
           stageAnimRef.current?.cancel();
-          topAnimRef.current?.stop();
-          botAnimRef.current?.stop();
+          stopTopAnim();
+          stopBotAnim();
           try {
             e.currentTarget.setPointerCapture(start.pointerId);
           } catch {
@@ -586,7 +657,11 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
           }
         }
 
-        const allowSwitchAcrossZero = activeTile === 0;
+        const currentSheetClosed =
+          start.activeSheet === 'none' ||
+          (start.activeSheet === 'notifications' && topSheetY.get() <= -VIEWPORT_PX + 2) ||
+          (start.activeSheet === 'settings' && bottomSheetY.get() >= VIEWPORT_PX - 2);
+        const allowSwitchAcrossZero = activeTile === 0 && currentSheetClosed;
         const targetSheet: 'notifications' | 'settings' =
           allowSwitchAcrossZero || start.activeSheet === 'none'
             ? dy >= 0
@@ -597,17 +672,25 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
         if (targetSheet === 'notifications') {
           if (start.activeSheet !== 'notifications') {
             start.activeSheet = 'notifications';
-            setMountedSheet('notifications');
+            start.sheetDragOriginY = start.y;
+            start.startSheetY = topSheetY.get();
+            stopBotAnim();
             bottomSheetY.set(VIEWPORT_PX);
+            setMountedSheet('notifications');
           }
-          topSheetY.set(Math.max(-VIEWPORT_PX, Math.min(0, -VIEWPORT_PX + Math.max(0, dy))));
+          const pullDy = (e.clientY - start.sheetDragOriginY) * scaleFactor;
+          topSheetY.set(Math.max(-VIEWPORT_PX, Math.min(0, start.startSheetY + pullDy)));
         } else {
           if (start.activeSheet !== 'settings') {
             start.activeSheet = 'settings';
-            setMountedSheet('settings');
+            start.sheetDragOriginY = start.y;
+            start.startSheetY = bottomSheetY.get();
+            stopTopAnim();
             topSheetY.set(-VIEWPORT_PX);
+            setMountedSheet('settings');
           }
-          bottomSheetY.set(Math.min(VIEWPORT_PX, Math.max(0, VIEWPORT_PX + Math.min(0, dy))));
+          const pullDy = (e.clientY - start.sheetDragOriginY) * scaleFactor;
+          bottomSheetY.set(Math.min(VIEWPORT_PX, Math.max(0, start.startSheetY + pullDy)));
         }
         return;
       }
@@ -659,8 +742,9 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
 
   const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
     const start = pointerStartRef.current;
+    if (!start || e.pointerId !== start.pointerId) return;
     pointerStartRef.current = null;
-    if (start?.swiped) {
+    if (start.swiped) {
       try {
         if (e.currentTarget.hasPointerCapture(start.pointerId)) {
           e.currentTarget.releasePointerCapture(start.pointerId);
@@ -674,8 +758,8 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const start = pointerStartRef.current;
+    if (!start || e.pointerId !== start.pointerId) return;
     pointerStartRef.current = null;
-    if (!start) return;
 
     if (start.swiped) {
       armClickSuppression();
@@ -703,22 +787,19 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
     const scaleFactor = start.rect.width > 0 ? CASE_PX / start.rect.width : 1;
     const dx = (e.clientX - start.x) * scaleFactor;
     const dy = (e.clientY - start.y) * scaleFactor;
-    const sheetDy = (e.clientY - start.sheetDragOriginY) * scaleFactor;
-    const vx = start.vx * scaleFactor;
-    const vy = start.vy * scaleFactor;
+    const isStaleVelocity = performance.now() - start.lastTime > 80;
+    const vx = isStaleVelocity ? 0 : start.vx * scaleFactor;
+    const vy = isStaleVelocity ? 0 : start.vy * scaleFactor;
     const absX = Math.abs(dx);
     const absY = Math.abs(dy);
 
-    // Commit or snap back open vertical sheet dismissal
+    // Commit or snap back open vertical sheet dismissal based on true sheet position + fresh velocity
     if (verticalOverlay === 'notifications' && start.axis === 'y') {
-      if (sheetDy < -48 || (sheetDy < -16 && vy < -0.22)) {
+      const currentY = topSheetY.get();
+      if (currentY < -52 || (currentY < -18 && vy < -0.22)) {
         gestureHandledOverlayRef.current = 'none';
-        topAnimRef.current?.stop();
-        topAnimRef.current = animate(topSheetY, -VIEWPORT_PX, {
-          ...SHEET_SPRING,
-          velocity: vy * 1000,
-          onComplete: () => setMountedSheet((cur) => (cur === 'notifications' ? 'none' : cur)),
-        });
+        verticalOverlayRef.current = 'none';
+        animateTopSheet(-VIEWPORT_PX, vy * 1000, true);
         onCloseVerticalOverlay?.();
       } else {
         snapDragBack(vx, vy);
@@ -727,14 +808,11 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
     }
 
     if (verticalOverlay === 'settings' && start.axis === 'y') {
-      if (sheetDy > 48 || (sheetDy > 16 && vy > 0.22)) {
+      const currentY = bottomSheetY.get();
+      if (currentY > 52 || (currentY > 18 && vy > 0.22)) {
         gestureHandledOverlayRef.current = 'none';
-        botAnimRef.current?.stop();
-        botAnimRef.current = animate(bottomSheetY, VIEWPORT_PX, {
-          ...SHEET_SPRING,
-          velocity: vy * 1000,
-          onComplete: () => setMountedSheet((cur) => (cur === 'settings' ? 'none' : cur)),
-        });
+        verticalOverlayRef.current = 'none';
+        animateBottomSheet(VIEWPORT_PX, vy * 1000, true);
         onCloseVerticalOverlay?.();
       } else {
         snapDragBack(vx, vy);
@@ -744,19 +822,25 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
 
     // Commit or snap back vertical overlay pull (Home full-screen or any tile's 25% top/bottom edge zone)
     if (start.axis === 'y' && !overlayOpen && !panicActive && !aodEnabled) {
-      if (start.activeSheet === 'notifications' && (dy > 48 || (dy > 16 && vy > 0.22))) {
-        gestureHandledOverlayRef.current = 'notifications';
-        topAnimRef.current?.stop();
-        topAnimRef.current = animate(topSheetY, 0, { ...SHEET_SPRING, velocity: vy * 1000 });
-        onOpenNotifications();
-        return;
+      if (start.activeSheet === 'notifications') {
+        const openedPx = topSheetY.get() + VIEWPORT_PX;
+        if (openedPx > 52 || (openedPx > 18 && vy > 0.22)) {
+          gestureHandledOverlayRef.current = 'notifications';
+          verticalOverlayRef.current = 'notifications';
+          animateTopSheet(0, vy * 1000, false);
+          onOpenNotifications();
+          return;
+        }
       }
-      if (start.activeSheet === 'settings' && (dy < -48 || (dy < -16 && vy < -0.22))) {
-        gestureHandledOverlayRef.current = 'settings';
-        botAnimRef.current?.stop();
-        botAnimRef.current = animate(bottomSheetY, 0, { ...SHEET_SPRING, velocity: vy * 1000 });
-        onOpenQuickSettings();
-        return;
+      if (start.activeSheet === 'settings') {
+        const openedPx = VIEWPORT_PX - bottomSheetY.get();
+        if (openedPx > 52 || (openedPx > 18 && vy < -0.22)) {
+          gestureHandledOverlayRef.current = 'settings';
+          verticalOverlayRef.current = 'settings';
+          animateBottomSheet(0, vy * 1000, false);
+          onOpenQuickSettings();
+          return;
+        }
       }
       snapDragBack(vx, vy);
       return;
@@ -969,7 +1053,7 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
               {/* Top Vertical Sheet (Notifications Tile Screen ABOVE Home — 1:1 GPU Slide) */}
               {mountedSheet === 'notifications' && topSheet && (
                 <motion.div
-                  className="absolute inset-0 z-30 will-change-transform"
+                  className="wear-sheet-host absolute inset-0 z-30 will-change-transform"
                   style={{ y: topSheetY }}
                 >
                   {topSheet}
@@ -979,7 +1063,7 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
               {/* Bottom Vertical Sheet (Pixel Watch Wear OS 5 Settings BELOW Home — 1:1 GPU Slide) */}
               {mountedSheet === 'settings' && bottomSheet && (
                 <motion.div
-                  className="absolute inset-0 z-30 will-change-transform"
+                  className="wear-sheet-host absolute inset-0 z-30 will-change-transform"
                   style={{ y: bottomSheetY }}
                 >
                   {bottomSheet}

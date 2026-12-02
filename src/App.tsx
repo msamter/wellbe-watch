@@ -716,7 +716,6 @@ export default function App() {
                 <RulerGridTile
                   timeText={timeText}
                   preselectedTags={[]}
-                  latestEmotion={latestMood?.emotion}
                   onLogMood={(q, emo, tags) => {
                     playConfirmChime(state.settings.audioEnabled);
                     const saved = logMood(q, emo, tags);

@@ -38,6 +38,9 @@
   overscroll-behavior: contain;
   touch-action: pan-y;
 }
+.wear-sheet-host .wear-scroll {
+  touch-action: none;
+}
 .wear-scroll::-webkit-scrollbar,
 .no-scrollbar::-webkit-scrollbar {
   display: none;
@@ -183,6 +186,11 @@ textarea {
   transform: scale(0.93);
   transition-duration: 60ms;
   transition-timing-function: ease-out;
+}
+
+.emotion-btn-idle:hover {
+  border-color: var(--emotion-hover-border) !important;
+  box-shadow: 0 0 12px var(--emotion-hover-glow), inset 0 0 9px var(--emotion-hover-inset) !important;
 }
 
 .animate-watch-halo {

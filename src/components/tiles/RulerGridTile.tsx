@@ -75,30 +75,30 @@ const INNER_RING_RADIUS = 69;
 
 const SELECTED_EMOTION_STYLES: Record<
   RulerQuadrant,
-  { fill: string; border: string; glow: string; ink: string }
+  { fill: string; border: string; glowRgb: string; ink: string }
 > = {
   yellow: {
     fill: '#EAC463',
     border: '#F5DA8D',
-    glow: '#EAC463',
+    glowRgb: '234, 196, 99',
     ink: '#1A1508',
   },
   green: {
     fill: '#7BD7A8',
     border: '#A7E8C6',
-    glow: '#7BD7A8',
+    glowRgb: '123, 215, 168',
     ink: '#0C1C14',
   },
   blue: {
     fill: '#7FB3E3',
     border: '#ABD0F1',
-    glow: '#7FB3E3',
+    glowRgb: '127, 179, 227',
     ink: '#0D1924',
   },
   red: {
     fill: '#EA9586',
     border: '#F5B8AD',
-    glow: '#EA9586',
+    glowRgb: '234, 149, 134',
     ink: '#22100D',
   },
 };
@@ -336,8 +336,8 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = ({
         const pos = getCirclePosition(item.angleDeg, ringRadius, circleSize);
         const isSelected = selectedEmotion === item.emotion;
         const isDimmed = Boolean(selectedEmotion && !isSelected);
-        const isRecent = !selectedEmotion && latestEmotion === item.emotion;
-        const isActive = isSelected || isRecent;
+
+        const activeGlowShadow = `0 0 6px rgba(${selectedStyle.glowRgb}, 0.62), 0 0 14px rgba(${selectedStyle.glowRgb}, 0.40), 0 0 22px rgba(${selectedStyle.glowRgb}, 0.18)`;
 
         return (
           <motion.button
@@ -351,48 +351,33 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = ({
               })
             }
             animate={{
-              scale: isSelected ? 1.09 : isDimmed ? 0.94 : 1,
+              scale: isSelected ? 1.08 : isDimmed ? 0.94 : 1,
               opacity: isDimmed ? 0.44 : 1,
-              borderColor: isActive ? selectedStyle.border : theme.border,
-              boxShadow: isSelected
-                ? `0 0 8px ${selectedStyle.glow}E0, 0 0 18px ${selectedStyle.glow}A6, 0 0 30px ${selectedStyle.glow}52`
-                : isRecent
-                ? `0 0 6px ${selectedStyle.glow}BA, 0 0 15px ${selectedStyle.glow}80, 0 0 26px ${selectedStyle.glow}3D`
-                : 'inset 0 1px 0 rgba(255,255,255,0.06)',
             }}
-            whileHover={
-              selectedEmotion
-                ? undefined
-                : isRecent
-                ? {
-                    scale: 1.06,
-                    borderColor: selectedStyle.border,
-                    boxShadow: `0 0 8px ${selectedStyle.glow}D4, 0 0 18px ${selectedStyle.glow}99, 0 0 28px ${selectedStyle.glow}4A`,
-                  }
-                : {
-                    scale: 1.07,
-                    borderColor: theme.accent,
-                    boxShadow: `0 0 20px ${theme.accent}88, inset 0 0 14px ${theme.accent}3D`,
-                  }
-            }
-            whileTap={{
-              scale: 0.94,
-              borderColor: selectedStyle.border,
-              boxShadow: `0 0 8px ${selectedStyle.glow}D9, 0 0 18px ${selectedStyle.glow}99, 0 0 28px ${selectedStyle.glow}4A`,
-            }}
+            whileHover={selectedEmotion ? undefined : { scale: 1.06 }}
+            whileTap={{ scale: 0.94 }}
             transition={m3Springs.fastSpatial}
-            style={{
-              left: `${pos.left}px`,
-              top: `${pos.top}px`,
-              width: `${circleSize}px`,
-              height: `${circleSize}px`,
-              zIndex: isSelected ? 30 : isRecent ? 12 : 1,
-              background: isActive
-                ? selectedStyle.fill
-                : `linear-gradient(155deg, ${theme.surface} 0%, #1C201F 145%)`,
-              color: isActive ? selectedStyle.ink : theme.accent,
-            }}
-            className="group absolute flex flex-col items-center justify-center gap-[5px] rounded-full border px-1.5 text-center hover:z-20 focus-visible:z-20 focus-visible:outline-none"
+            style={
+              {
+                left: `${pos.left}px`,
+                top: `${pos.top}px`,
+                width: `${circleSize}px`,
+                height: `${circleSize}px`,
+                zIndex: isSelected ? 30 : 1,
+                borderColor: isSelected ? selectedStyle.border : theme.border,
+                background: isSelected
+                  ? selectedStyle.fill
+                  : `linear-gradient(155deg, ${theme.surface} 0%, #1C201F 145%)`,
+                color: isSelected ? selectedStyle.ink : theme.accent,
+                boxShadow: isSelected ? activeGlowShadow : 'inset 0 1px 0 rgba(255,255,255,0.06)',
+                '--emotion-hover-border': theme.accent,
+                '--emotion-hover-glow': `rgba(${selectedStyle.glowRgb}, 0.34)`,
+                '--emotion-hover-inset': `rgba(${selectedStyle.glowRgb}, 0.16)`,
+              } as React.CSSProperties
+            }
+            className={`group absolute flex flex-col items-center justify-center gap-[5px] rounded-full border px-1.5 text-center transition-[background,color,border-color,box-shadow] duration-200 ease-out hover:z-20 focus-visible:z-20 focus-visible:outline-none ${
+              isSelected ? '' : 'emotion-btn-idle'
+            }`}
           >
             {/* Expanding Color Halo Ring on Selection */}
             {isSelected && (
@@ -401,10 +386,10 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = ({
                 className="pointer-events-none absolute -inset-1 rounded-full border-2"
                 style={{
                   borderColor: selectedStyle.border,
-                  boxShadow: `0 0 16px ${selectedStyle.glow}`,
+                  boxShadow: `0 0 12px rgba(${selectedStyle.glowRgb}, 0.55)`,
                 }}
-                initial={{ scale: 0.92, opacity: 0.9 }}
-                animate={{ scale: 1.28, opacity: 0 }}
+                initial={{ scale: 0.92, opacity: 0.85 }}
+                animate={{ scale: 1.24, opacity: 0 }}
                 transition={{ duration: 0.34, ease: [0.16, 1, 0.3, 1] }}
               />
             )}

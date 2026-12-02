@@ -97,7 +97,7 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = ({
           {isCharging && <Zap className="h-2.5 w-2.5 fill-[#63D4A3] text-[#63D4A3]" />}
         </div>
 
-        <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/35">
+        <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/55">
           {dateStr}
         </p>
         <div
@@ -110,16 +110,16 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = ({
         >
           {clockStr}
         </div>
-        <div className="mt-4 flex items-center gap-2 text-[12px] text-white/50">
+        <div className="mt-4 flex items-center gap-2 text-[12px] text-white/60">
           <span
-            className="h-2 w-2 rounded-full opacity-75"
+            className="h-2 w-2 rounded-full opacity-85"
             style={{ backgroundColor: theme.accent }}
           />
           <span>{latestMood?.emotion || 'Calm'}</span>
           <span aria-hidden="true">·</span>
           <span className="font-mono tabular-nums">{biometrics.hr} bpm</span>
         </div>
-        <p className="mt-6 text-[10px] tracking-widest text-white/25 uppercase">
+        <p className="mt-6 text-[10px] tracking-widest text-white/50 uppercase">
           Always-On Display
         </p>
       </div>
@@ -130,6 +130,7 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = ({
     <div className="relative flex h-full w-full flex-col items-center justify-center bg-[#121514]">
       {/* Breathing Ambient Quadrant Halo with smooth 350ms emotional crossfade */}
       <div
+        aria-hidden="true"
         className="animate-watch-halo pointer-events-none absolute inset-6 rounded-full blur-2xl transition-all duration-[350ms] ease-out"
         style={{
           background: `radial-gradient(circle, ${theme.softGlow} 0%, rgba(18,21,20,0) 70%)`,
@@ -166,7 +167,7 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = ({
         trailing={
           isCharging ? (
             <Zap
-              className="h-2.5 w-2.5 shrink-0 fill-[#63D4A3] text-[#63D4A3] animate-pulse"
+              className="h-2.5 w-2.5 shrink-0 fill-[#63D4A3] text-[#63D4A3] motion-safe:animate-pulse"
               aria-hidden="true"
             />
           ) : undefined

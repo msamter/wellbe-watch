@@ -35,6 +35,7 @@ import { previewAnchorVoice, setAnchorVoicePreset } from '../../utils/audioHapti
 
 interface CompanionPanelProps {
   open: boolean;
+  mobileDrawer?: boolean;
   onClose: () => void;
   activeTile: TileId;
   onSelectTile: (tile: TileId) => void;
@@ -74,6 +75,7 @@ const ANCHOR_VOICE_PRESETS: { id: AnchorVoicePreset; label: string }[] = [
 
 export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
   open,
+  mobileDrawer = false,
   onClose,
   activeTile,
   onSelectTile,
@@ -97,9 +99,23 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
 
   return (
     <aside
+      id="companion-studio-panel"
+      role={mobileDrawer ? 'dialog' : undefined}
+      aria-modal={mobileDrawer || undefined}
       aria-label="Companion Studio Panel"
-      className="no-print flex w-full max-w-[360px] flex-col rounded-2xl border border-white/10 bg-[#1B1919]/92 p-5 text-[#F5F4F2] shadow-2xl backdrop-blur-xl min-[920px]:max-h-[calc(100dvh-96px)]"
+      className={`no-print flex w-full flex-col border border-white/10 bg-[#1B1919]/95 text-[#F5F4F2] shadow-2xl backdrop-blur-xl ${
+        mobileDrawer
+          ? 'max-h-[84dvh] max-w-[440px] rounded-t-2xl rounded-b-none border-b-0 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:mb-4 sm:rounded-2xl sm:border-b sm:p-5'
+          : 'max-w-[360px] rounded-2xl bg-[#1B1919]/92 p-5 min-[920px]:max-h-[calc(100dvh-96px)]'
+      }`}
     >
+      {mobileDrawer && (
+        <div
+          aria-hidden="true"
+          className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-full bg-white/20"
+        />
+      )}
+
       {/* Header */}
       <div className="flex shrink-0 items-center justify-between border-b border-white/10 pb-3.5">
         <div>
@@ -116,7 +132,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
         </ExpressiveIconButton>
       </div>
 
-      <div className="no-scrollbar mt-4 space-y-5 min-[920px]:min-h-0 min-[920px]:flex-1 min-[920px]:overflow-y-auto min-[920px]:overscroll-contain">
+      <div className="no-scrollbar mt-4 min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain">
         {/* 1. Pixel Watch Telemetry Simulator */}
         <section className="space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -148,16 +164,20 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
           {/* Heart Rate */}
           <div>
             <div className="mb-1 flex justify-between text-xs">
-              <span className="text-[#9CA3A0]">Heart Rate</span>
+              <label htmlFor="studio-slider-hr" className="text-[#9CA3A0]">
+                Heart Rate
+              </label>
               <span className="font-mono font-semibold text-[#F4F6F5] tabular-nums">
                 {biometrics.hr} bpm
               </span>
             </div>
             <input
+              id="studio-slider-hr"
               type="range"
               min={52}
               max={145}
               value={biometrics.hr}
+              aria-valuetext={`${biometrics.hr} beats per minute`}
               onChange={(e) => onUpdateBiometrics({ hr: Number(e.target.value) })}
               className="studio-slider w-full"
             />
@@ -166,16 +186,20 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
           {/* HRV */}
           <div>
             <div className="mb-1 flex justify-between text-xs">
-              <span className="text-[#9CA3A0]">HRV (rMSSD)</span>
+              <label htmlFor="studio-slider-hrv" className="text-[#9CA3A0]">
+                HRV (rMSSD)
+              </label>
               <span className="font-mono font-semibold text-[#63D4A3] tabular-nums">
                 {biometrics.hrv} ms
               </span>
             </div>
             <input
+              id="studio-slider-hrv"
               type="range"
               min={18}
               max={95}
               value={biometrics.hrv}
+              aria-valuetext={`${biometrics.hrv} milliseconds`}
               onChange={(e) => onUpdateBiometrics({ hrv: Number(e.target.value) })}
               className="studio-slider w-full"
             />
@@ -184,17 +208,21 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
           {/* Sleep */}
           <div>
             <div className="mb-1 flex justify-between text-xs">
-              <span className="text-[#9CA3A0]">Last Night&apos;s Sleep</span>
+              <label htmlFor="studio-slider-sleep" className="text-[#9CA3A0]">
+                Last Night&apos;s Sleep
+              </label>
               <span className="font-mono font-semibold text-[#93BBE0] tabular-nums">
                 {biometrics.sleepHours.toFixed(1)} hrs
               </span>
             </div>
             <input
+              id="studio-slider-sleep"
               type="range"
               min={4.0}
               max={9.5}
               step={0.1}
               value={biometrics.sleepHours}
+              aria-valuetext={`${biometrics.sleepHours.toFixed(1)} hours`}
               onChange={(e) => onUpdateBiometrics({ sleepHours: Number(e.target.value) })}
               className="studio-slider w-full"
             />
@@ -242,7 +270,9 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
           {/* Watch Battery & Charging */}
           <div>
             <div className="mb-1 flex items-center justify-between text-xs">
-              <span className="text-[#9CA3A0]">Watch Battery</span>
+              <label htmlFor="studio-slider-battery" className="text-[#9CA3A0]">
+                Watch Battery
+              </label>
               <div className="flex items-center gap-2">
                 <ExpressiveChip
                   label={biometrics.isCharging ? 'Charging' : 'Unplugged'}
@@ -274,10 +304,12 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
               </div>
             </div>
             <input
+              id="studio-slider-battery"
               type="range"
               min={1}
               max={100}
               value={biometrics.batteryLevel ?? 84}
+              aria-valuetext={`${biometrics.batteryLevel ?? 84} percent`}
               onChange={(e) => onUpdateBiometrics({ batteryLevel: Number(e.target.value) })}
               className="studio-slider w-full"
             />

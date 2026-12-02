@@ -283,6 +283,15 @@ input[type="range"].studio-slider::-webkit-slider-thumb {
 input[type="range"].studio-slider::-webkit-slider-thumb:hover {
   transform: scale(1.12);
 }
+input[type="range"].studio-slider:focus-visible {
+  outline: none;
+}
+input[type="range"].studio-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(99, 212, 163, 0.45);
+}
+input[type="range"].studio-slider:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 4px rgba(99, 212, 163, 0.45);
+}
 
 /* Print layout for One-Page Therapist Summary */
 @media print {

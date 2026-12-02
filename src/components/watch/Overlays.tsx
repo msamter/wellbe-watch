@@ -297,8 +297,9 @@ export const QuickSettingsShade: React.FC<QuickSettingsShadeProps> = ({
                 >
                   <button
                     type="button"
+                    aria-expanded={isOpen}
                     onClick={() => toggleSection(row.id)}
-                    className="flex w-full items-center justify-between gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-[#202523]"
+                    className="flex w-full items-center justify-between gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-[#202523] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#63D4A3]/60"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span
@@ -805,9 +806,17 @@ export const StressAlertOverlay: React.FC<StressAlertOverlayProps> = ({
   onDismiss,
 }) => {
   return (
-    <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#141212]/96 px-9 text-center backdrop-blur-md">
+    <div
+      role="alertdialog"
+      aria-modal="true"
+      aria-label="Elevated Body-Response Alert"
+      className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#141212]/96 px-9 text-center backdrop-blur-md"
+    >
       {/* Perimeter Terracotta Pulse Ring */}
-      <div className="animate-panic-beacon pointer-events-none absolute inset-3 rounded-full border-2 border-[#E89B8C]/55" />
+      <div
+        aria-hidden="true"
+        className="animate-panic-beacon pointer-events-none absolute inset-3 rounded-full border-2 border-[#E89B8C]/55"
+      />
 
       <div className="mb-2.5 flex h-12 w-12 items-center justify-center rounded-full border border-[#E89B8C]/50 bg-[#2F1C19] text-[#E89B8C]">
         <Activity className="h-6 w-6" />

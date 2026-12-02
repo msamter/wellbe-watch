@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { MotionConfig } from 'motion/react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { MotionConfig, useMotionValue } from 'motion/react';
 import { ChevronLeft, ChevronRight, Eye, EyeOff, SlidersHorizontal } from 'lucide-react';
 import { SOMATIC_PROTOCOLS } from './data/seedData';
 import { useWellbeStore } from './hooks/useWellbeStore';
@@ -29,12 +29,18 @@ import { VoicePanicAnchorTile } from './components/tiles/VoicePanicAnchorTile';
 import { StepCounterTile } from './components/tiles/StepCounterTile';
 import { SleepTrackerTile } from './components/tiles/SleepTrackerTile';
 import { CompanionPanel } from './components/studio/CompanionPanel';
-import { TherapistSummaryModal } from './components/studio/TherapistSummaryModal';
 import { ExpressiveButton, ExpressiveIconButton } from './components/watch/ExpressiveControls';
+
+const TherapistSummaryModal = lazy(() =>
+  import('./components/studio/TherapistSummaryModal').then((m) => ({
+    default: m.TherapistSummaryModal,
+  }))
+);
 
 const IDLE_CROWN = { seq: 0, delta: 0 } as const;
 const NOOP_SCROLL_REPORT = () => {};
 const NON_SCROLLABLE_TILES = new Set<TileId>([0, 1, 5, 6, 7]);
+const DESKTOP_STUDIO_BREAKPOINT = 920;
 
 export default function App() {
   const {
@@ -69,7 +75,9 @@ export default function App() {
   // Overlays & Studio UI
   const [quickSettingsOpen, setQuickSettingsOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [companionOpen, setCompanionOpen] = useState(true);
+  const [companionOpen, setCompanionOpen] = useState<boolean>(() =>
+    typeof window === 'undefined' ? true : window.innerWidth >= DESKTOP_STUDIO_BREAKPOINT
+  );
   const [showcaseMode, setShowcaseMode] = useState(false);
   const [therapistModalOpen, setTherapistModalOpen] = useState(false);
   const [exportFlashSeq, setExportFlashSeq] = useState(0);
@@ -87,7 +95,7 @@ export default function App() {
   const [backSignal, setBackSignal] = useState(0);
 
   const [crownDelta, setCrownDelta] = useState({ seq: 0, delta: 0 });
-  const [scrollProgress, setScrollProgress] = useState(0);
+  const scrollProgress = useMotionValue(0);
   const [hasScrollOverflow, setHasScrollOverflow] = useState(false);
   const [scrollActive, setScrollActive] = useState(false);
   const [hapticPulseSeq, setHapticPulseSeq] = useState(0);
@@ -125,9 +133,18 @@ export default function App() {
     };
   }, []);
 
-  // Keep watch clock accurate every 15s
+  // Keep watch clock accurate every 15s without re-rendering when the displayed minute/date is unchanged
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 15000);
+    const id = window.setInterval(() => {
+      const next = new Date();
+      setNow((prev) =>
+        prev.getMinutes() === next.getMinutes() &&
+        prev.getHours() === next.getHours() &&
+        prev.getDate() === next.getDate()
+          ? prev
+          : next
+      );
+    }, 15000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -155,16 +172,21 @@ export default function App() {
     [state.settings.audioEnabled, state.settings.hapticsEnabled]
   );
 
-  // Curved Rotary Arc Flash: illuminate immediately (75ms), hold 500ms, then fade out (250ms)
-  const handleScrollReport = useCallback((ratio: number, overflow: boolean) => {
-    setScrollProgress((prev) => (Math.abs(prev - ratio) >= 0.008 ? ratio : prev));
-    setHasScrollOverflow((prev) => (prev !== overflow ? overflow : prev));
-    if (overflow) {
-      setScrollActive((prev) => (prev ? prev : true));
-      if (scrollHideTimerRef.current) window.clearTimeout(scrollHideTimerRef.current);
-      scrollHideTimerRef.current = window.setTimeout(() => setScrollActive(false), 500);
-    }
-  }, []);
+  // Curved Rotary Arc Flash: zero-rerender MotionValue progress + 500ms visibility hold
+  const handleScrollReport = useCallback(
+    (ratio: number, overflow: boolean) => {
+      if (Math.abs(scrollProgress.get() - ratio) >= 0.005) {
+        scrollProgress.set(ratio);
+      }
+      setHasScrollOverflow((prev) => (prev !== overflow ? overflow : prev));
+      if (overflow) {
+        setScrollActive((prev) => (prev ? prev : true));
+        if (scrollHideTimerRef.current) window.clearTimeout(scrollHideTimerRef.current);
+        scrollHideTimerRef.current = window.setTimeout(() => setScrollActive(false), 500);
+      }
+    },
+    [scrollProgress]
+  );
 
   const handleSelectTile = useCallback(
     (tile: TileId, radial = false, directionOverride?: 'left' | 'right') => {
@@ -180,7 +202,7 @@ export default function App() {
       setNotificationsOpen(false);
       setHasSubView(false);
       setHasScrollOverflow(false);
-      setScrollProgress(0);
+      scrollProgress.set(0);
 
       if (tile !== activeTile) {
         const diff = (tile - activeTile + TILES.length) % TILES.length;
@@ -196,7 +218,7 @@ export default function App() {
       setActiveTile(tile);
       triggerHaptic();
     },
-    [activeTile, panicActive, triggerHaptic]
+    [activeTile, panicActive, scrollProgress, triggerHaptic]
   );
 
   const launchVoicePanicAnchor = useCallback(() => {
@@ -205,12 +227,12 @@ export default function App() {
     setQuickSettingsOpen(false);
     setNotificationsOpen(false);
     setHasScrollOverflow(false);
-    setScrollProgress(0);
+    scrollProgress.set(0);
     setStageTransition((prev) => ({ seq: prev.seq + 1, kind: 'radial' }));
     setActiveTile(5);
     setAutoStartPanicSeq((n) => n + 1);
     triggerHaptic('#F0B0A3');
-  }, [dismissStressAlert, triggerHaptic]);
+  }, [dismissStressAlert, scrollProgress, triggerHaptic]);
 
   const launchProtocol = useCallback(
     (protocolId: string, minsOverride?: number) => {
@@ -310,10 +332,10 @@ export default function App() {
     setNotificationsOpen(false);
     if (NON_SCROLLABLE_TILES.has(activeTile)) {
       setHasScrollOverflow(false);
-      setScrollProgress(0);
+      scrollProgress.set(0);
       setScrollActive(false);
     }
-  }, [activeTile, triggerHaptic]);
+  }, [activeTile, scrollProgress, triggerHaptic]);
 
   const handleBackGesture = useCallback(() => {
     triggerHaptic();
@@ -321,7 +343,7 @@ export default function App() {
       setQuickSettingsOpen(false);
       if (NON_SCROLLABLE_TILES.has(activeTile)) {
         setHasScrollOverflow(false);
-        setScrollProgress(0);
+        scrollProgress.set(0);
         setScrollActive(false);
       }
       return;
@@ -330,7 +352,7 @@ export default function App() {
       setNotificationsOpen(false);
       if (NON_SCROLLABLE_TILES.has(activeTile)) {
         setHasScrollOverflow(false);
-        setScrollProgress(0);
+        scrollProgress.set(0);
         setScrollActive(false);
       }
       return;
@@ -354,6 +376,7 @@ export default function App() {
     dismissStressAlert,
     hasSubView,
     activeTile,
+    scrollProgress,
   ]);
 
   const handleWatchExport = useCallback(() => {
@@ -377,11 +400,34 @@ export default function App() {
     }, 950);
   }, [syncNow, triggerHaptic]);
 
+  const isDesktopLayout = viewport.w >= DESKTOP_STUDIO_BREAKPOINT;
+  const isDesktopLayoutRef = useRef(isDesktopLayout);
+  isDesktopLayoutRef.current = isDesktopLayout;
+  const showCompanion = !showcaseMode && companionOpen;
+  const isMobileCompanionDrawer = showCompanion && !isDesktopLayout;
+
   const handleCloseCompanion = useCallback(() => setCompanionOpen(false), []);
-  const handleOpenTherapistModal = useCallback(() => setTherapistModalOpen(true), []);
+  const handleSelectTileFromStudio = useCallback(
+    (tile: TileId) => {
+      handleSelectTile(tile);
+      if (!isDesktopLayoutRef.current) {
+        setCompanionOpen(false);
+      }
+    },
+    [handleSelectTile]
+  );
+  const handleOpenTherapistModal = useCallback(() => {
+    if (!isDesktopLayoutRef.current) {
+      setCompanionOpen(false);
+    }
+    setTherapistModalOpen(true);
+  }, []);
   const handleTriggerStressSpike = useCallback(() => {
     triggerHaptic();
     triggerStressSpike();
+    if (!isDesktopLayoutRef.current) {
+      setCompanionOpen(false);
+    }
   }, [triggerHaptic, triggerStressSpike]);
   const handleExportMarkdownCurrentRange = useCallback(
     () => exportMarkdown(trendsRange),
@@ -399,6 +445,20 @@ export default function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (therapistModalOpen) {
+          setTherapistModalOpen(false);
+        } else if (isMobileCompanionDrawer) {
+          setCompanionOpen(false);
+        } else {
+          handleBackGesture();
+        }
+        return;
+      }
+
+      if (therapistModalOpen || isMobileCompanionDrawer) return;
 
       if (e.key === 'ArrowRight') {
         e.preventDefault();
@@ -434,13 +494,6 @@ export default function App() {
         } else {
           handleCrownNudge(1);
         }
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        if (therapistModalOpen) {
-          setTherapistModalOpen(false);
-        } else {
-          handleBackGesture();
-        }
       } else if (e.code === 'Space') {
         e.preventDefault();
         handleSideButtonPress();
@@ -456,6 +509,7 @@ export default function App() {
     notificationsOpen,
     activeStressAlert,
     therapistModalOpen,
+    isMobileCompanionDrawer,
     state.settings.defaultResetMinutes,
     handleSelectTile,
     handleCrownNudge,
@@ -474,22 +528,27 @@ export default function App() {
     ? 'settings'
     : 'none';
   const overlayOpen = quickSettingsOpen || notificationsOpen || Boolean(activeStressAlert);
-  const showCompanion = !showcaseMode && companionOpen;
   const tileCrownDelta = verticalOverlay === 'none' ? crownDelta : IDLE_CROWN;
   const tileScrollReport = verticalOverlay === 'none' ? handleScrollReport : NOOP_SCROLL_REPORT;
 
-  // Compute exact viewport-fit scale so the entire watch (bezel, straps, crown & screen) never clips on mobile
+  // Compute exact viewport-fit scale so the entire watch (bezel, straps, crown & screen) never clips on narrow/short screens
   const WATCH_BASE_W = 504;
   const WATCH_BASE_H = 556;
-  const isSideBySide = viewport.w >= 920 && showCompanion;
+  const isSideBySide = isDesktopLayout && showCompanion;
   const sidePanelW = viewport.w >= 1280 ? 356 : 340;
   const availWatchW = isSideBySide
-    ? Math.max(320, viewport.w - sidePanelW - 64)
-    : Math.max(260, viewport.w - 16);
-  const reservedH = showcaseMode ? 76 : viewport.w < 640 ? 124 : 138;
-  const availWatchH = Math.max(280, viewport.h - reservedH);
+    ? Math.max(260, viewport.w - sidePanelW - 64)
+    : Math.max(220, viewport.w - 16);
+  const reservedH = showcaseMode
+    ? viewport.h < 520
+      ? 52
+      : 76
+    : viewport.w < 640 || viewport.h < 580
+    ? 116
+    : 138;
+  const availWatchH = Math.max(200, viewport.h - reservedH);
   const watchScale = Math.max(
-    0.45,
+    0.36,
     Math.min(1, availWatchW / WATCH_BASE_W, availWatchH / WATCH_BASE_H)
   );
   const scaledWatchW = Math.round(WATCH_BASE_W * watchScale);
@@ -498,7 +557,9 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
     <div
-      className="no-scrollbar relative flex min-h-[100dvh] w-full flex-col overflow-x-clip bg-[#272525] text-[#F5F4F2] min-[920px]:h-[100dvh] min-[920px]:overflow-hidden"
+      className={`no-scrollbar relative flex min-h-[100dvh] w-full flex-col overflow-x-clip bg-[#272525] text-[#F5F4F2] min-[920px]:h-[100dvh] min-[920px]:overflow-hidden ${
+        isMobileCompanionDrawer ? 'h-[100dvh] overflow-hidden' : ''
+      }`}
       style={{
         backgroundImage:
           'radial-gradient(ellipse 92% 82% at 50% 42%, #323030 0%, #272525 48%, #171616 100%)',
@@ -506,6 +567,7 @@ export default function App() {
     >
       {/* Overhead Neutral Studio Light Shining onto the Watch Showcase */}
       <div
+        aria-hidden="true"
         className="pointer-events-none fixed inset-0 transition-all duration-700"
         style={{
           backgroundImage: [
@@ -552,6 +614,8 @@ export default function App() {
               variant="outlined"
               size="sm"
               selected={companionOpen}
+              aria-expanded={companionOpen}
+              aria-controls="companion-studio-panel"
               leadingIcon={<SlidersHorizontal className="h-3.5 w-3.5" />}
               className="backdrop-blur-sm"
               onClick={() => setCompanionOpen((o) => !o)}
@@ -563,13 +627,9 @@ export default function App() {
       </div>
 
       {/* Main Full-Width Stage: Centered Pixel Watch 3 + Far-Right Docked Companion Panel */}
-      <main
-        className={`no-print relative z-10 flex w-full flex-1 flex-col items-center gap-8 px-2 pb-10 sm:gap-10 sm:px-4 min-[920px]:min-h-0 min-[920px]:flex-row min-[920px]:items-center min-[920px]:justify-between min-[920px]:gap-6 min-[920px]:pb-6 min-[920px]:pl-6 min-[920px]:pr-4 ${
-          showCompanion ? 'justify-start pt-1 min-[920px]:pt-0' : 'justify-center'
-        }`}
-      >
+      <main className="no-print relative z-10 flex w-full flex-1 flex-col items-center justify-center gap-4 px-2 pb-4 sm:px-4 sm:pb-6 min-[920px]:min-h-0 min-[920px]:flex-row min-[920px]:items-center min-[920px]:justify-between min-[920px]:gap-6 min-[920px]:pb-6 min-[920px]:pl-6 min-[920px]:pr-4">
         {/* Balancing spacer on ultra-wide screens so watch stays true viewport-center while panel hugs the far-right wall */}
-        {showCompanion && (
+        {isSideBySide && (
           <div className="hidden 2xl:block 2xl:w-[356px] 2xl:shrink-0" aria-hidden="true" />
         )}
 
@@ -648,7 +708,7 @@ export default function App() {
               onOpenNotifications={handleOpenNotifications}
               onCloseVerticalOverlay={handleCloseVerticalOverlay}
               verticalOverlay={verticalOverlay}
-              topSheet={
+              renderTopSheet={() => (
                 <NotificationsDrawer
                   timeText={timeText}
                   notifications={state.notifications}
@@ -662,8 +722,8 @@ export default function App() {
                   onClose={handleCloseVerticalOverlay}
                   onHaptic={triggerHaptic}
                 />
-              }
-              bottomSheet={
+              )}
+              renderBottomSheet={() => (
                 <QuickSettingsShade
                   timeText={timeText}
                   settings={state.settings}
@@ -678,7 +738,7 @@ export default function App() {
                   onClose={handleCloseVerticalOverlay}
                   onHaptic={triggerHaptic}
                 />
-              }
+              )}
               onBackGesture={handleBackGesture}
               hasSubView={hasSubView}
               scrollProgress={scrollProgress}
@@ -869,14 +929,14 @@ export default function App() {
           </div>
         </div>
 
-        {/* Far-Right Anchored Companion Studio Panel */}
-        {showCompanion && (
-          <div className="flex w-full justify-center min-[920px]:ml-auto min-[920px]:w-[340px] min-[920px]:shrink-0 min-[920px]:justify-end xl:w-[356px]">
+        {/* Far-Right Anchored Companion Studio Panel (Desktop >= 920px) */}
+        {isSideBySide && (
+          <div className="min-[920px]:ml-auto min-[920px]:flex min-[920px]:w-[340px] min-[920px]:shrink-0 min-[920px]:justify-end xl:w-[356px]">
             <CompanionPanel
               open={companionOpen}
               onClose={handleCloseCompanion}
               activeTile={activeTile}
-              onSelectTile={handleSelectTile}
+              onSelectTile={handleSelectTileFromStudio}
               biometrics={state.liveBiometrics}
               settings={state.settings}
               exportFlashSeq={exportFlashSeq}
@@ -895,18 +955,54 @@ export default function App() {
         )}
       </main>
 
-      {/* One-Page Therapist Summary & Print Modal (mounted lazily when open to avoid idle analytics work) */}
+      {/* Mobile Companion Studio Bottom-Sheet Drawer (< 920px) */}
+      {isMobileCompanionDrawer && (
+        <div className="no-print fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-4">
+          <button
+            type="button"
+            aria-label="Close Companion Studio Panel"
+            onClick={handleCloseCompanion}
+            className="absolute inset-0 bg-black/65 backdrop-blur-[2px]"
+          />
+          <div className="relative z-10 flex w-full justify-center">
+            <CompanionPanel
+              open={companionOpen}
+              mobileDrawer
+              onClose={handleCloseCompanion}
+              activeTile={activeTile}
+              onSelectTile={handleSelectTileFromStudio}
+              biometrics={state.liveBiometrics}
+              settings={state.settings}
+              exportFlashSeq={exportFlashSeq}
+              onUpdateBiometrics={updateBiometrics}
+              onTriggerStressSpike={handleTriggerStressSpike}
+              onSyncWatch={handleSyncWatch}
+              isSyncing={isSyncing}
+              onUpdateSettings={updateSettings}
+              onOpenTherapistModal={handleOpenTherapistModal}
+              onExportJSON={exportJSON}
+              onExportCSV={exportCSV}
+              onExportMarkdown={handleExportMarkdownCurrentRange}
+              onResetDemoData={resetDemoData}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* One-Page Therapist Summary & Print Modal (code-split and mounted lazily when open) */}
       {therapistModalOpen && (
-        <TherapistSummaryModal
-          open={therapistModalOpen}
-          onClose={() => setTherapistModalOpen(false)}
-          state={state}
-          rangeDays={trendsRange}
-          onChangeRange={setTrendsRange}
-          onExportJSON={exportJSON}
-          onExportCSV={exportCSV}
-          onExportMarkdown={exportMarkdown}
-        />
+        <Suspense fallback={null}>
+          <TherapistSummaryModal
+            open={therapistModalOpen}
+            onClose={() => setTherapistModalOpen(false)}
+            state={state}
+            rangeDays={trendsRange}
+            onChangeRange={setTrendsRange}
+            onExportJSON={exportJSON}
+            onExportCSV={exportCSV}
+            onExportMarkdown={exportMarkdown}
+          />
+        </Suspense>
       )}
     </div>
     </MotionConfig>

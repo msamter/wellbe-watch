@@ -1259,7 +1259,14 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
             setRunning((r) => !r);
           }
         }}
-        className="relative z-10 flex h-[144px] w-[144px] items-center justify-center rounded-full focus:outline-none"
+        aria-label={
+          protocol.interactiveTapAdvance
+            ? `${currentPhase.label}. Tap to advance to next grounding step`
+            : running
+            ? `${currentPhase.label}. Pause breathing session`
+            : `${currentPhase.label}. Resume breathing session`
+        }
+        className="relative z-10 flex h-[144px] w-[144px] items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/75 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0D100F]"
       >
         <div
           className="absolute inset-0 rounded-full border transition-transform duration-200 ease-linear"

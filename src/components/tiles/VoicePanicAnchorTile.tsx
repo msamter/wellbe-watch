@@ -67,6 +67,7 @@ const WAVE_BARS = [
   { height: 26, delayMs: 420 },
   { height: 16, delayMs: 210 },
 ];
+const WAVE_BARS_REVERSED = [...WAVE_BARS].reverse();
 
 export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
   timeText,
@@ -305,7 +306,7 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
               onHaptic('#F0B0A3');
               startSession();
             }}
-            className="wear-press group relative flex h-[118px] w-[118px] flex-col items-center justify-center rounded-full border-2 transition-all active:scale-[0.93]"
+            className="wear-press group relative flex h-[118px] w-[118px] flex-col items-center justify-center rounded-full border-2 transition-all active:scale-[0.93] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E1110]"
             style={{
               borderColor: elevated ? '#E89B8C' : '#63D4A3',
               background: elevated
@@ -508,7 +509,7 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
           className="flex h-8 items-center gap-[3px]"
           aria-hidden="true"
         >
-          {[...WAVE_BARS].reverse().map((bar, i) => (
+          {WAVE_BARS_REVERSED.map((bar, i) => (
             <span
               key={`wr-${i}`}
               className={`w-[2.5px] rounded-full transition-opacity duration-300 ${
@@ -542,7 +543,8 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
                   jumpToStage(idx);
                 }}
                 aria-label={`Jump to stage ${s.step}: ${s.headline}`}
-                className={`h-[5px] rounded-full transition-all duration-200 ${
+                aria-current={active ? 'step' : undefined}
+                className={`h-[5px] rounded-full transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80 ${
                   active ? 'w-5 bg-[#63D4A3]' : 'w-[5px] bg-[#3C4642] hover:bg-[#6E7C76]'
                 }`}
               />

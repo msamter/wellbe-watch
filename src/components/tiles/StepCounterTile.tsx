@@ -155,7 +155,7 @@ export const StepCounterTile: React.FC<StepCounterTileProps> = ({
                   </div>
                   <span
                     className={`font-mono text-[8.5px] leading-none ${
-                      bar.isToday ? 'font-bold text-white' : 'text-[#6A7678]'
+                      bar.isToday ? 'font-bold text-white' : 'text-[#7D8A8C]'
                     }`}
                   >
                     {bar.initial}

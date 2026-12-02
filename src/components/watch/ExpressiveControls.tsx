@@ -67,7 +67,7 @@ function resolveButtonPalette(
     switch (variant) {
       case 'filled':
         return {
-          backgroundColor: '#059669',
+          backgroundColor: '#047857',
           color: '#ffffff',
           borderColor: 'transparent',
         };
@@ -277,7 +277,7 @@ export const ExpressiveIconButton: React.FC<ExpressiveIconButtonProps> = ({
 
     if (tone === 'light') {
       if (toggled) {
-        return { backgroundColor: '#059669', color: '#ffffff', borderColor: 'transparent' };
+        return { backgroundColor: '#047857', color: '#ffffff', borderColor: 'transparent' };
       }
       if (variant === 'outlined') {
         return { backgroundColor: '#ffffff', color: '#475569', borderColor: '#cbd5e1' };

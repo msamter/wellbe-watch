@@ -92,7 +92,17 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
 
   const summary = useMemo(
     () => computeAnalyticsSummary(state, rangeDays),
-    [state, rangeDays]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      state.moods,
+      state.resets,
+      state.gratitudes,
+      state.dailyBiometrics,
+      state.liveBiometrics.hr,
+      state.liveBiometrics.hrv,
+      state.liveBiometrics.sleepHours,
+      rangeDays,
+    ]
   );
 
   useEffect(() => {
@@ -376,6 +386,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                     width="44"
                     height="44"
                     viewBox="0 0 44 44"
+                    role="img"
                     className="shrink-0 -rotate-90"
                     aria-label="Emotional distribution ring"
                   >
@@ -455,6 +466,12 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
               width="100%"
               height="92"
               viewBox="0 0 240 92"
+              role="img"
+              aria-label={
+                activeDay
+                  ? `7-day mood curve. Selected day ${activeDay.dateShort}, score ${activeDay.score} out of 5`
+                  : '7-day mood curve'
+              }
               className="mt-2 overflow-visible"
             >
               <defs>
@@ -477,7 +494,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                   <text
                     x="4"
                     y={y + 3}
-                    fill="#6E7774"
+                    fill="#9CA3A0"
                     fontSize="8"
                     className="font-mono"
                   >
@@ -616,7 +633,14 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
 
             {/* Semi-Circular 3-Zone Segmented Arc Gauge */}
             <div className="relative mt-2 flex flex-col items-center">
-              <svg width="212" height="114" viewBox="0 0 212 114" className="overflow-visible">
+              <svg
+                width="212"
+                height="114"
+                viewBox="0 0 212 114"
+                role="img"
+                aria-label={`Burnout resilience gauge: ${gaugeData.score} out of 100, status ${gaugeData.status}`}
+                className="overflow-visible"
+              >
                 {/* 3 Segmented Arc Zones: Balanced (180..236), Strained (242..298), High (304..360) */}
                 <path
                   d={describeSemiArc(106, 98, 74, 180, 236)}
@@ -795,13 +819,19 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
               width="100%"
               height="102"
               viewBox="0 0 240 102"
+              role="img"
+              aria-label={
+                mindBodyMetric === 'sleep'
+                  ? `Sleep and mood correlation over ${rangeDays} days, average sleep ${summary.avgSleep.toFixed(1)} hours`
+                  : `Steps and mood correlation over ${rangeDays} days, average ${summary.avgSteps.toLocaleString()} steps`
+              }
               className="mt-2.5 overflow-visible"
             >
               {/* Subtle horizontal gridlines */}
               {[12, 44, 76].map((y, idx) => (
                 <g key={y}>
                   <line x1="22" y1={y} x2="218" y2={y} stroke="#242A27" strokeWidth="1" />
-                  <text x="18" y={y + 3} textAnchor="end" fill="#6E7774" fontSize="7.5" className="font-mono">
+                  <text x="18" y={y + 3} textAnchor="end" fill="#9CA3A0" fontSize="7.5" className="font-mono">
                     {mindBodyMetric === 'sleep'
                       ? idx === 0
                         ? '10h'
@@ -814,7 +844,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                       ? '7k'
                       : '3k'}
                   </text>
-                  <text x="224" y={y + 3} fill="#6E7774" fontSize="7.5" className="font-mono">
+                  <text x="224" y={y + 3} fill="#9CA3A0" fontSize="7.5" className="font-mono">
                     {idx === 0 ? '5' : idx === 1 ? '3' : '1'}
                   </text>
                 </g>

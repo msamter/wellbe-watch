@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   Activity,
   AlertTriangle,
@@ -113,6 +113,20 @@ function getCirclePosition(angleDeg: number, ringRadius: number, size: number) {
   };
 }
 
+const RULER_EMOTIONS_LAYOUT = RULER_EMOTIONS_16.map((item) => {
+  const isInner = item.ring === 'inner';
+  const circleSize = isInner ? INNER_CIRCLE_SIZE : OUTER_CIRCLE_SIZE;
+  const ringRadius = isInner ? INNER_RING_RADIUS : OUTER_RING_RADIUS;
+  const pos = getCirclePosition(item.angleDeg, ringRadius, circleSize);
+  return {
+    item,
+    isInner,
+    circleSize,
+    pos,
+    center: { x: pos.left + circleSize / 2, y: pos.top + circleSize / 2 },
+  };
+});
+
 export const RulerGridTile: React.FC<RulerGridTileProps> = ({
   timeText,
   preselectedTags,
@@ -125,6 +139,7 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = ({
   onHaptic,
   backSignal = 0,
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const [loggedEntry, setLoggedEntry] = useState<MoodEntry | null>(null);
   const [selectedEmotion, setSelectedEmotion] = useState<string | null>(null);
   const [tapRipple, setTapRipple] = useState<{ x: number; y: number; color: string; seq: number } | null>(null);
@@ -326,14 +341,10 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = ({
       />
 
       {/* 16 Enlarged Circular Emotion Buttons (12 Outer 80px + 4 Inner 94px filling the center space) */}
-      {RULER_EMOTIONS_16.map((item) => {
+      {RULER_EMOTIONS_LAYOUT.map(({ item, isInner, circleSize, pos, center }) => {
         const theme = RULER_THEMES[item.quadrant];
         const selectedStyle = SELECTED_EMOTION_STYLES[item.quadrant];
         const Icon = EMOTION_ICONS[item.icon];
-        const isInner = item.ring === 'inner';
-        const circleSize = isInner ? INNER_CIRCLE_SIZE : OUTER_CIRCLE_SIZE;
-        const ringRadius = isInner ? INNER_RING_RADIUS : OUTER_RING_RADIUS;
-        const pos = getCirclePosition(item.angleDeg, ringRadius, circleSize);
         const isSelected = selectedEmotion === item.emotion;
         const isDimmed = Boolean(selectedEmotion && !isSelected);
 
@@ -344,19 +355,14 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = ({
             key={item.emotion}
             type="button"
             title={`${item.emotion} (${theme.name}: ${theme.energyLabel} · ${theme.valenceLabel})`}
-            onClick={() =>
-              handleDirectSelect(item.quadrant, item.emotion, {
-                x: pos.left + circleSize / 2,
-                y: pos.top + circleSize / 2,
-              })
-            }
+            onClick={() => handleDirectSelect(item.quadrant, item.emotion, center)}
             animate={{
-              scale: isSelected ? 1.08 : isDimmed ? 0.94 : 1,
+              scale: prefersReducedMotion ? 1 : isSelected ? 1.08 : isDimmed ? 0.94 : 1,
               opacity: isDimmed ? 0.44 : 1,
             }}
-            whileHover={selectedEmotion ? undefined : { scale: 1.06 }}
-            whileTap={{ scale: 0.94 }}
-            transition={m3Springs.fastSpatial}
+            whileHover={selectedEmotion || prefersReducedMotion ? undefined : { scale: 1.06 }}
+            whileTap={prefersReducedMotion ? undefined : { scale: 0.94 }}
+            transition={prefersReducedMotion ? m3Springs.defaultEffects : m3Springs.fastSpatial}
             style={
               {
                 left: `${pos.left}px`,
@@ -375,12 +381,12 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = ({
                 '--emotion-hover-inset': `rgba(${selectedStyle.glowRgb}, 0.16)`,
               } as React.CSSProperties
             }
-            className={`group absolute flex flex-col items-center justify-center gap-[5px] rounded-full border px-1.5 text-center transition-[background,color,border-color,box-shadow] duration-200 ease-out hover:z-20 focus-visible:z-20 focus-visible:outline-none ${
+            className={`group absolute flex flex-col items-center justify-center gap-[5px] rounded-full border px-1.5 text-center transition-[background,color,border-color,box-shadow] duration-200 ease-out hover:z-20 focus-visible:z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80 focus-visible:ring-offset-1 focus-visible:ring-offset-[#101312] ${
               isSelected ? '' : 'emotion-btn-idle'
             }`}
           >
             {/* Expanding Color Halo Ring on Selection */}
-            {isSelected && (
+            {isSelected && !prefersReducedMotion && (
               <motion.span
                 aria-hidden="true"
                 className="pointer-events-none absolute -inset-1 rounded-full border-2"

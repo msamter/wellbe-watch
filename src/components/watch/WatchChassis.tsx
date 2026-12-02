@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { animate, motion, useMotionValue, useTransform } from 'motion/react';
+import { animate, motion, MotionValue, useMotionValue, useTransform } from 'motion/react';
 import { ChevronDown, ChevronLeft, ChevronUp, Sun } from 'lucide-react';
 import { TILES, TileId, WatchCaseFinish } from '../../types';
 
@@ -17,11 +17,11 @@ interface WatchChassisProps {
   onOpenNotifications: () => void;
   onCloseVerticalOverlay?: () => void;
   verticalOverlay?: 'none' | 'notifications' | 'settings';
-  topSheet?: React.ReactNode;
-  bottomSheet?: React.ReactNode;
+  renderTopSheet?: () => React.ReactNode;
+  renderBottomSheet?: () => React.ReactNode;
   onBackGesture?: () => void;
   hasSubView?: boolean;
-  scrollProgress: number;
+  scrollProgress: MotionValue<number>;
   hasScrollOverflow: boolean;
   scrollActive: boolean;
   hapticPulseSeq: number;
@@ -41,6 +41,75 @@ const BEZEL_INSET_PX = (CASE_PX - VIEWPORT_PX) / 2;
 // 25% of the 412px circular display from top & bottom edges (103px inside display + 18px glass bezel rim)
 const VERTICAL_EDGE_ZONE_RATIO = 0.25;
 const VERTICAL_EDGE_ZONE_PX = VIEWPORT_PX * VERTICAL_EDGE_ZONE_RATIO;
+
+const CROWN_RIBS = Array.from({ length: 11 }, (_, i) => i);
+const SCROLL_TRACK_START_DEG = 64;
+const SCROLL_TRACK_END_DEG = 116;
+const SCROLL_THUMB_SPAN = 16;
+
+function makeBezelArc(r: number, a1: number, a2: number): string {
+  const rad1 = ((a1 - 90) * Math.PI) / 180;
+  const rad2 = ((a2 - 90) * Math.PI) / 180;
+  const x1 = 206 + r * Math.cos(rad1);
+  const y1 = 206 + r * Math.sin(rad1);
+  const x2 = 206 + r * Math.cos(rad2);
+  const y2 = 206 + r * Math.sin(rad2);
+  return `M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r} ${r} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+}
+
+const SCROLL_TRACK_PATH = makeBezelArc(200, SCROLL_TRACK_START_DEG, SCROLL_TRACK_END_DEG);
+
+function computeScrollThumbPath(progress: number): string {
+  const clamped = Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : 0;
+  const start =
+    SCROLL_TRACK_START_DEG + clamped * (SCROLL_TRACK_END_DEG - SCROLL_TRACK_START_DEG - SCROLL_THUMB_SPAN);
+  return makeBezelArc(200, start, start + SCROLL_THUMB_SPAN);
+}
+
+const CurvedScrollbarArc: React.FC<{
+  scrollProgress: MotionValue<number>;
+  scrollActive: boolean;
+}> = React.memo(({ scrollProgress, scrollActive }) => {
+  const thumbPathRef = useRef<SVGPathElement | null>(null);
+
+  useEffect(() => {
+    const updateThumb = (v: number) => {
+      thumbPathRef.current?.setAttribute('d', computeScrollThumbPath(v));
+    };
+    updateThumb(scrollProgress.get());
+    return scrollProgress.on('change', updateThumb);
+  }, [scrollProgress]);
+
+  return (
+    <svg
+      width="412"
+      height="412"
+      viewBox="0 0 412 412"
+      aria-hidden="true"
+      className={`pointer-events-none absolute inset-0 z-30 transition-opacity ${
+        scrollActive
+          ? 'opacity-100 duration-75 ease-out'
+          : 'opacity-0 duration-[250ms] ease-in'
+      }`}
+    >
+      <path
+        d={SCROLL_TRACK_PATH}
+        fill="none"
+        stroke="rgba(255,255,255,0.16)"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+      />
+      <path
+        ref={thumbPathRef}
+        d={computeScrollThumbPath(scrollProgress.get())}
+        fill="none"
+        stroke="#63D4A3"
+        strokeWidth="3.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+});
 
 const SHEET_SPRING = {
   type: 'spring' as const,
@@ -87,8 +156,8 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
   onOpenNotifications,
   onCloseVerticalOverlay,
   verticalOverlay = 'none',
-  topSheet,
-  bottomSheet,
+  renderTopSheet,
+  renderBottomSheet,
   onBackGesture,
   hasSubView = false,
   scrollProgress,
@@ -106,7 +175,6 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
 }) => {
   const finish = CASE_STYLES[caseFinish];
   const [crownAngle, setCrownAngle] = useState(0);
-  const [pulseKey, setPulseKey] = useState(0);
   const [mountedSheet, setMountedSheet] = useState<'none' | 'notifications' | 'settings'>(
     verticalOverlay
   );
@@ -184,12 +252,6 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
   const dragXAnimRef = useRef<ReturnType<typeof animate> | null>(null);
   const backPeekAnimRef = useRef<ReturnType<typeof animate> | null>(null);
   const gestureHandledOverlayRef = useRef<'none' | 'notifications' | 'settings' | null>(null);
-
-  useEffect(() => {
-    if (hapticPulseSeq > 0 && hapticsEnabled) {
-      setPulseKey(hapticPulseSeq);
-    }
-  }, [hapticPulseSeq, hapticsEnabled]);
 
   useEffect(() => {
     return () => {
@@ -318,6 +380,12 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
   useLayoutEffect(() => {
     const el = stageRef.current;
     if (!el || !stageTransition || stageTransition.seq === 0 || stageTransition.kind === 'none') {
+      return;
+    }
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
       return;
     }
 
@@ -890,26 +958,6 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
     }
   };
 
-  // Compute curved right-arc scrollbar segment (between 64° and 116° on right side)
-  const clampedScroll = Number.isFinite(scrollProgress)
-    ? Math.max(0, Math.min(1, scrollProgress))
-    : 0;
-  const trackStartDeg = 64;
-  const trackEndDeg = 116;
-  const thumbSpan = 16;
-  const thumbStart = trackStartDeg + clampedScroll * (trackEndDeg - trackStartDeg - thumbSpan);
-  const thumbEnd = thumbStart + thumbSpan;
-
-  const arcPt = (r: number, deg: number) => {
-    const rad = ((deg - 90) * Math.PI) / 180;
-    return { x: 206 + r * Math.cos(rad), y: 206 + r * Math.sin(rad) };
-  };
-  const makeArc = (r: number, a1: number, a2: number) => {
-    const p1 = arcPt(r, a1);
-    const p2 = arcPt(r, a2);
-    return `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} A ${r} ${r} 0 0 1 ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
-  };
-
   return (
     <div className="relative flex flex-col items-center select-none">
       {/* Top Active Band / Watch Strap Stub */}
@@ -925,9 +973,10 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
       {/* Main 448x448 Circular Pixel Watch 3 (45mm) Hardware Chassis */}
       <div className="relative z-10 flex h-[448px] w-[448px] items-center justify-center">
         {/* Color-Tinted 1px Bezel Haptic Pulse Ring (180ms GPU-only) */}
-        {hapticsEnabled && pulseKey > 0 && (
+        {hapticsEnabled && hapticPulseSeq > 0 && (
           <div
-            key={pulseKey}
+            key={hapticPulseSeq}
+            aria-hidden="true"
             className="animate-haptic-ring pointer-events-none absolute -inset-1.5 rounded-full border"
             style={{
               borderColor: hapticColor,
@@ -942,7 +991,7 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
           onClick={onSideButtonPress}
           title="Side Button: Open Emotions (Space)"
           aria-label="Side button: Open Emotions"
-          className="group absolute -right-[8px] top-[98px] z-0 flex h-[54px] w-[20px] origin-left rotate-[-28deg] items-center justify-end rounded-r-lg border border-white/15 shadow-lg transition-transform duration-150 hover:translate-x-[1px] active:translate-x-[-2px]"
+          className="group absolute -right-[8px] top-[98px] z-0 flex h-[54px] w-[20px] origin-left rotate-[-28deg] items-center justify-end rounded-r-lg border border-white/15 shadow-lg transition-transform duration-150 hover:translate-x-[1px] active:translate-x-[-2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/70"
           style={{ background: finish.crownGradient }}
         >
           <span
@@ -962,7 +1011,7 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
             type="button"
             onClick={() => handleCrownStep(-1)}
             aria-label="Rotate crown up"
-            className="flex h-6 w-7 items-center justify-center rounded-t-md text-slate-400 transition-colors hover:text-white active:scale-90"
+            className="flex h-6 w-7 items-center justify-center rounded-t-md text-slate-400 transition-colors hover:text-white active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/70"
           >
             <ChevronUp className="h-3.5 w-3.5" />
           </button>
@@ -975,7 +1024,7 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
               className="flex w-full flex-col gap-[4px] transition-transform duration-150"
               style={{ transform: `translateY(${(crownAngle % 12) - 6}px)` }}
             >
-              {Array.from({ length: 11 }).map((_, idx) => (
+              {CROWN_RIBS.map((idx) => (
                 <div
                   key={idx}
                   className="mx-auto h-[1.5px] w-[14px] rounded-full bg-black/45 shadow-[0_1px_0_rgba(255,255,255,0.22)]"
@@ -986,13 +1035,13 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
               type="button"
               onClick={() => handleCrownStep(-1)}
               aria-label="Crown scroll up"
-              className="absolute inset-x-0 top-0 h-1/2 cursor-pointer"
+              className="absolute inset-x-0 top-0 h-1/2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#63D4A3]/70"
             />
             <button
               type="button"
               onClick={() => handleCrownStep(1)}
               aria-label="Crown scroll down"
-              className="absolute inset-x-0 bottom-0 h-1/2 cursor-pointer"
+              className="absolute inset-x-0 bottom-0 h-1/2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#63D4A3]/70"
             />
           </div>
 
@@ -1000,7 +1049,7 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
             type="button"
             onClick={() => handleCrownStep(1)}
             aria-label="Rotate crown down"
-            className="flex h-6 w-7 items-center justify-center rounded-b-md text-slate-400 transition-colors hover:text-white active:scale-90"
+            className="flex h-6 w-7 items-center justify-center rounded-b-md text-slate-400 transition-colors hover:text-white active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/70"
           >
             <ChevronDown className="h-3.5 w-3.5" />
           </button>
@@ -1051,22 +1100,22 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
               </motion.div>
 
               {/* Top Vertical Sheet (Notifications Tile Screen ABOVE Home — 1:1 GPU Slide) */}
-              {mountedSheet === 'notifications' && topSheet && (
+              {mountedSheet === 'notifications' && renderTopSheet && (
                 <motion.div
                   className="wear-sheet-host absolute inset-0 z-30 will-change-transform"
                   style={{ y: topSheetY }}
                 >
-                  {topSheet}
+                  {renderTopSheet()}
                 </motion.div>
               )}
 
               {/* Bottom Vertical Sheet (Pixel Watch Wear OS 5 Settings BELOW Home — 1:1 GPU Slide) */}
-              {mountedSheet === 'settings' && bottomSheet && (
+              {mountedSheet === 'settings' && renderBottomSheet && (
                 <motion.div
                   className="wear-sheet-host absolute inset-0 z-30 will-change-transform"
                   style={{ y: bottomSheetY }}
                 >
-                  {bottomSheet}
+                  {renderBottomSheet()}
                 </motion.div>
               )}
 
@@ -1085,33 +1134,9 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
                 </motion.div>
               )}
 
-              {/* Curved Right-Arc Wear OS Rotary Scrollbar */}
+              {/* Curved Right-Arc Wear OS Rotary Scrollbar (Zero-rerender MotionValue path) */}
               {hasScrollOverflow && !aodEnabled && !panicActive && (
-                <svg
-                  width="412"
-                  height="412"
-                  viewBox="0 0 412 412"
-                  className={`pointer-events-none absolute inset-0 z-30 transition-opacity ${
-                    scrollActive
-                      ? 'opacity-100 duration-75 ease-out'
-                      : 'opacity-0 duration-[250ms] ease-in'
-                  }`}
-                >
-                  <path
-                    d={makeArc(200, trackStartDeg, trackEndDeg)}
-                    fill="none"
-                    stroke="rgba(255,255,255,0.16)"
-                    strokeWidth="3.5"
-                    strokeLinecap="round"
-                  />
-                  <path
-                    d={makeArc(200, thumbStart, thumbEnd)}
-                    fill="none"
-                    stroke="#63D4A3"
-                    strokeWidth="3.5"
-                    strokeLinecap="round"
-                  />
-                </svg>
+                <CurvedScrollbarArc scrollProgress={scrollProgress} scrollActive={scrollActive} />
               )}
 
               {/* Curved Bottom Tile Indicator Dots (hidden in AOD, Panic, or overlays) */}
@@ -1126,7 +1151,8 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
                           type="button"
                           onClick={() => onSelectTile(t.id)}
                           aria-label={`Switch to ${t.label}`}
-                          className={`rounded-full transition-all duration-200 ${
+                          aria-current={isActive ? 'true' : undefined}
+                          className={`rounded-full transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80 ${
                             isActive
                               ? 'h-[5px] w-[14px] bg-[#63D4A3]'
                               : 'h-[5px] w-[5px] bg-[#5E6864] hover:bg-[#9CA3A0]'

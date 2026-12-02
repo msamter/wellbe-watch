@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { RULER_THEMES, RulerQuadrant } from '../../types';
 import { m3Shapes, m3Springs } from '../../styles/m3Tokens';
 
@@ -108,8 +108,35 @@ export const EmotionPersonalityHero: React.FC<EmotionPersonalityHeroProps> = ({
   emotion,
   Icon,
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const theme = RULER_THEMES[quadrant];
   const letters = Array.from(emotion);
+
+  if (prefersReducedMotion) {
+    return (
+      <div className="flex flex-col items-center">
+        <div className="relative flex h-[68px] w-[108px] items-center justify-center">
+          <div
+            className="relative z-10 flex h-[54px] w-[54px] items-center justify-center rounded-full border-2"
+            style={{
+              background: `radial-gradient(circle at 38% 30%, ${theme.accent}42 0%, ${theme.surface} 74%)`,
+              borderColor: theme.accent,
+              color: theme.accent,
+              boxShadow: `0 0 24px ${theme.accent}85, inset 0 0 14px ${theme.accent}44`,
+            }}
+          >
+            <Icon className="h-[26px] w-[26px] stroke-[2.2]" />
+          </div>
+        </div>
+        <h3
+          className="mt-1.5 text-[25px] font-bold leading-none tracking-tight text-[#F4F6F5]"
+          style={{ textShadow: `0 0 18px ${theme.accent}66` }}
+        >
+          {emotion}
+        </h3>
+      </div>
+    );
+  }
 
   const emblemMotion = (() => {
     if (quadrant === 'yellow') {
@@ -415,9 +442,10 @@ export const AnimatedLogEmotionName: React.FC<AnimatedLogEmotionNameProps> = ({
   isJustLogged,
   className = 'text-[12.5px] font-bold text-[#F4F6F5]',
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const theme = RULER_THEMES[quadrant];
 
-  if (!isJustLogged) {
+  if (!isJustLogged || prefersReducedMotion) {
     return <span className={`truncate ${className}`}>{emotion}</span>;
   }
 
@@ -492,17 +520,20 @@ export const LiveLogEntryPreview: React.FC<LiveLogEntryPreviewProps> = ({
   emotion,
   onOpenLog,
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const theme = RULER_THEMES[quadrant];
 
   return (
     <motion.button
       type="button"
       onClick={onOpenLog}
-      initial={{ opacity: 0, y: 12, scale: 0.92 }}
+      initial={prefersReducedMotion ? false : { opacity: 0, y: 12, scale: 0.92 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      whileTap={{ scale: 0.96 }}
-      transition={{ ...m3Springs.defaultSpatial, delay: 0.16 }}
-      className="relative mt-2.5 flex w-full max-w-[238px] items-center justify-between gap-2 overflow-hidden rounded-[16px] border px-3 py-1.5 text-left backdrop-blur-sm"
+      whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+      transition={
+        prefersReducedMotion ? m3Springs.defaultEffects : { ...m3Springs.defaultSpatial, delay: 0.16 }
+      }
+      className="relative mt-2.5 flex w-full max-w-[238px] items-center justify-between gap-2 overflow-hidden rounded-[16px] border px-3 py-1.5 text-left backdrop-blur-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/70"
       style={{
         backgroundColor: 'rgba(18, 21, 20, 0.72)',
         borderColor: `${theme.accent}66`,
@@ -510,22 +541,26 @@ export const LiveLogEntryPreview: React.FC<LiveLogEntryPreviewProps> = ({
       }}
     >
       {/* Arrival shimmer sweep across the log card */}
-      <motion.span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 w-16 -skew-x-12"
-        style={{
-          background: `linear-gradient(90deg, transparent 0%, ${theme.accent}2E 50%, transparent 100%)`,
-        }}
-        initial={{ x: '-120%' }}
-        animate={{ x: '420%' }}
-        transition={{ duration: 1.0, delay: 0.26, ease: [0.22, 1, 0.36, 1] }}
-      />
+      {!prefersReducedMotion && (
+        <motion.span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 w-16 -skew-x-12"
+          style={{
+            background: `linear-gradient(90deg, transparent 0%, ${theme.accent}2E 50%, transparent 100%)`,
+          }}
+          initial={{ x: '-120%' }}
+          animate={{ x: '420%' }}
+          transition={{ duration: 1.0, delay: 0.26, ease: [0.22, 1, 0.36, 1] }}
+        />
+      )}
 
       <div className="relative z-10 flex min-w-0 items-center gap-2">
         <motion.span
-          initial={{ scale: 0.4, rotate: -35 }}
+          initial={prefersReducedMotion ? false : { scale: 0.4, rotate: -35 }}
           animate={{ scale: 1, rotate: 0 }}
-          transition={{ ...m3Springs.fastSpatial, delay: 0.18 }}
+          transition={
+            prefersReducedMotion ? m3Springs.defaultEffects : { ...m3Springs.fastSpatial, delay: 0.18 }
+          }
           className="grid h-6 w-6 shrink-0 place-items-center"
           style={{
             clipPath: m3Shapes.cookie8,

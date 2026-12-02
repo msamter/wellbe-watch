@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Download, FileJson, FileSpreadsheet, FileText, Printer, X } from 'lucide-react';
 import { RULER_THEMES, RulerQuadrant, WellbeState } from '../../types';
 import { computeAnalyticsSummary } from '../../utils/coachEngine';
@@ -29,10 +29,20 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
   onExportCSV,
   onExportMarkdown,
 }) => {
+  const sheetRef = useRef<HTMLDivElement | null>(null);
   const summary = useMemo(
     () => computeAnalyticsSummary(state, rangeDays),
     [state, rangeDays]
   );
+
+  useEffect(() => {
+    if (!open) return;
+    const prevFocused = document.activeElement as HTMLElement | null;
+    sheetRef.current?.focus();
+    return () => {
+      prevFocused?.focus?.();
+    };
+  }, [open]);
 
   if (!open) return null;
 
@@ -46,14 +56,24 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label="One-Page Therapist Summary"
     >
-      <div className="print-only-sheet relative my-auto w-full max-w-[820px] max-h-[92vh] overflow-y-auto rounded-2xl border border-white/12 bg-white text-slate-900 shadow-2xl">
+      <button
+        type="button"
+        aria-label="Close summary modal"
+        onClick={onClose}
+        className="no-print fixed inset-0 bg-black/80 backdrop-blur-md"
+      />
+      <div
+        ref={sheetRef}
+        tabIndex={-1}
+        className="print-only-sheet relative z-10 my-auto w-full max-w-[820px] max-h-[92dvh] overflow-y-auto rounded-2xl border border-white/12 bg-white text-slate-900 shadow-2xl focus:outline-none"
+      >
         {/* Top Action Toolbar (hidden when printing) */}
-        <div className="no-print sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50/95 px-6 py-3.5 backdrop-blur">
+        <div className="no-print sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 bg-slate-50/95 px-4 py-3 sm:px-6 sm:py-3.5 backdrop-blur">
           <div className="flex items-center gap-3">
             <span className="text-sm font-bold text-slate-900">One-Page Therapist Summary</span>
             <div className="inline-flex gap-0.5 rounded-full border border-slate-200 bg-white p-0.5">
@@ -123,7 +143,7 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
         </div>
 
         {/* Printable Single-Page Clinical Sheet Body */}
-        <div className="p-7 space-y-6">
+        <div className="p-4 sm:p-7 space-y-6">
           {/* Clinical Header */}
           <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
             <div>
@@ -315,7 +335,7 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
           </div>
 
           {/* Footer note */}
-          <div className="flex items-center justify-between border-t border-slate-200 pt-3 text-[11px] text-slate-500">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-[11px] text-slate-500">
             <span>WELLBE+ (3.2) for Google Pixel Watch · Local-First Behavioral Health Export</span>
             <span className="no-print flex items-center gap-1 text-emerald-700 font-medium">
               <Download className="h-3 w-3" /> Ready for therapy session review

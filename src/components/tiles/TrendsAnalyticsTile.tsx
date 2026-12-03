@@ -101,6 +101,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
       state.liveBiometrics.hr,
       state.liveBiometrics.hrv,
       state.liveBiometrics.sleepHours,
+      state.liveBiometrics.cedaLevel,
       rangeDays,
     ]
   );

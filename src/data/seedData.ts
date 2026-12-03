@@ -430,9 +430,11 @@ export function createSeedState(): WellbeState {
       hapticsEnabled: true,
       dndStressAlerts: false,
       caseFinish: 'obsidian',
-      rulerZoomMode: false,
       defaultResetMinutes: 3,
       anchorVoice: 'tender',
+      brightnessPct: 80,
+      wifiEnabled: true,
+      btConnected: true,
     },
     notifications: [
       {

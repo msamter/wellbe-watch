@@ -22,7 +22,7 @@ function formatClockMinutes(totalMinutes: number): string {
   return `${h12}:${String(m).padStart(2, '0')}${suffix}`;
 }
 
-export const SleepTrackerTile: React.FC<SleepTrackerTileProps> = ({
+export const SleepTrackerTile: React.FC<SleepTrackerTileProps> = React.memo(({
   timeText,
   sleepHours,
   deepPct = 21,
@@ -198,4 +198,4 @@ export const SleepTrackerTile: React.FC<SleepTrackerTileProps> = ({
       </div>
     </div>
   );
-};
+});

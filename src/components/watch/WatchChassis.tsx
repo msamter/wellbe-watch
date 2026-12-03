@@ -174,7 +174,8 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
   children,
 }) => {
   const finish = CASE_STYLES[caseFinish];
-  const [crownAngle, setCrownAngle] = useState(0);
+  const crownAngleRef = useRef(0);
+  const crownRibsRef = useRef<HTMLDivElement | null>(null);
   const [mountedSheet, setMountedSheet] = useState<'none' | 'notifications' | 'settings'>(
     verticalOverlay
   );
@@ -426,7 +427,11 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
 
   const handleCrownStep = useCallback(
     (delta: number) => {
-      setCrownAngle((a) => a + delta * 18);
+      crownAngleRef.current += delta * 18;
+      if (crownRibsRef.current) {
+        const offset = (((crownAngleRef.current % 12) + 12) % 12) - 6;
+        crownRibsRef.current.style.transform = `translateY(${offset}px)`;
+      }
       onCrownNudge(delta);
     },
     [onCrownNudge]
@@ -1021,8 +1026,9 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
             style={{ background: finish.crownGradient }}
           >
             <div
+              ref={crownRibsRef}
               className="flex w-full flex-col gap-[4px] transition-transform duration-150"
-              style={{ transform: `translateY(${(crownAngle % 12) - 6}px)` }}
+              style={{ transform: 'translateY(-6px)' }}
             >
               {CROWN_RIBS.map((idx) => (
                 <div

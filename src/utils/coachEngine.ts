@@ -1,7 +1,6 @@
 import {
   AffectiveBucketStat,
   AnalyticsSummary,
-  CoachReflection,
   RulerQuadrant,
   WellbeState,
 } from '../types';
@@ -31,6 +30,13 @@ function getBucketForMood(quadrant: RulerQuadrant, emotion: string): AffectiveBu
   if (quadrant === 'blue') return 'low';
   if (emotion === 'Content') return 'steady';
   return 'calm';
+}
+
+export function formatLocalDateISO(d: Date): string {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 function formatMonthDay(d: Date): string {
@@ -219,10 +225,23 @@ export function computeAnalyticsSummary(state: WellbeState, rangeDays: 7 | 30): 
   const sleepMoodLiftPct = Math.max(8, Math.round((goodPleasantRate - shortPleasantRate) * 100));
   const sleepMoodCorrelationText = `On days following 7+ hours of sleep, your mood averaged ${goodSleepMoodAvg}/5 compared with ${shortSleepMoodAvg}/5 after shorter nights.`;
 
-  // Daily 7-day curve
+  // Daily 7-day curve (bucket moods by local YYYY-MM-DD to match local dailyBiometrics.dateISO)
+  const moodsByLocalDate = new Map<string, typeof moodsInRange>();
+  for (const m of moodsInRange) {
+    const dt = new Date(m.timestamp);
+    if (Number.isNaN(dt.getTime())) continue;
+    const key = formatLocalDateISO(dt);
+    const bucket = moodsByLocalDate.get(key);
+    if (bucket) {
+      bucket.push(m);
+    } else {
+      moodsByLocalDate.set(key, [m]);
+    }
+  }
+
   const curveBio = adjustedBio.slice(-7);
   const dailyCurve = curveBio.map((b, idx) => {
-    const dayMoods = moodsInRange.filter((m) => m.timestamp.slice(0, 10) === b.dateISO);
+    const dayMoods = moodsByLocalDate.get(b.dateISO) ?? [];
     const counts: Record<RulerQuadrant, number> = { red: 0, yellow: 0, blue: 0, green: 0 };
     let scoreSum = 0;
     for (const m of dayMoods) {
@@ -335,61 +354,4 @@ export function computeAnalyticsSummary(state: WellbeState, rangeDays: 7 | 30): 
     topGratitudeTags,
     dailyCurve,
   };
-}
-
-export function generateCoachReflections(state: WellbeState, rotationSeed = 0): CoachReflection[] {
-  const summary7 = computeAnalyticsSummary(state, 7);
-  const latestMood = state.moods[0];
-  const { hr, hrv, sleepHours, cedaLevel } = state.liveBiometrics;
-  const hrvDiffFromBaseline = hrv - summary7.baselineHrv30d;
-
-  const reflections: CoachReflection[] = [];
-
-  if (cedaLevel === 'elevated' || hr >= 96 || latestMood?.quadrant === 'red') {
-    reflections.push({
-      id: 'coach-acute',
-      title: 'Downshift Nervous System',
-      signalLabel:
-        latestMood?.quadrant === 'red'
-          ? `Latest: ${latestMood.emotion} · HR ${hr} bpm`
-          : `Elevated Body Response · ${hr} bpm`,
-      body: `Your watch shows elevated activation (${hr} bpm, HRV ${hrv}ms). A 60-second Voice Panic Anchor or 2-minute Physiological Sigh can cue vagal braking quickly.`,
-      accent: '#E89B8C',
-      actionLabel: 'Launch Voice Anchor',
-      actionType: 'panic',
-    });
-  }
-
-  if (sleepHours < 6.5 || hrvDiffFromBaseline <= -7) {
-    reflections.push({
-      id: 'coach-sleep-hrv',
-      title: 'Protect Your Energy Floor',
-      signalLabel: `Sleep ${sleepHours.toFixed(1)}h · HRV ${hrv}ms (${hrvDiffFromBaseline >= 0 ? '+' : ''}${hrvDiffFromBaseline}ms)`,
-      body: `Shorter sleep (${sleepHours.toFixed(1)}h) and softer HRV suggest lower recovery reserves today. Favor gentle pacing and a 2-minute Physiological Sigh before demanding blocks.`,
-      accent: '#93BBE0',
-      actionLabel: 'Start 2m Sigh',
-      actionType: 'reset',
-      protocolId: 'phys-sigh',
-    });
-  } else {
-    reflections.push({
-      id: 'coach-recovery-strong',
-      title: 'Strong Recovery Window',
-      signalLabel: `Sleep ${sleepHours.toFixed(1)}h · HRV ${hrv}ms`,
-      body: `Solid rest (${sleepHours.toFixed(1)}h) and HRV at ${hrv}ms put you in a steady autonomic window. Your 7-day data links 7h+ nights with +${summary7.sleepMoodLiftPct}% pleasant logs.`,
-      accent: '#63D4A3',
-      actionLabel: 'Try Resonance Pacing',
-      actionType: 'reset',
-      protocolId: 'resonance',
-    });
-  }
-
-  if (rotationSeed > 0 && reflections.length > 2) {
-    const shift = rotationSeed % (reflections.length - 1);
-    const [first, ...rest] = reflections;
-    const rotatedRest = [...rest.slice(shift), ...rest.slice(0, shift)];
-    return [first, ...rotatedRest].slice(0, 4);
-  }
-
-  return reflections.slice(0, 4);
 }

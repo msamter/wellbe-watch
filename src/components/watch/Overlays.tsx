@@ -26,6 +26,7 @@ import {
   Watch,
   Wifi,
   Wind,
+  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -40,6 +41,7 @@ import { CurvedTimeText, WearScrollColumn, formatRelativeTime } from './WearPrim
 import {
   ExpressiveButton,
   ExpressiveChip,
+  ExpressiveIconButton,
   ExpressiveSegmentButton,
 } from './ExpressiveControls';
 
@@ -95,9 +97,9 @@ export const QuickSettingsShade: React.FC<QuickSettingsShadeProps> = ({
   onHaptic,
 }) => {
   const [expanded, setExpanded] = useState<PixelSettingsSection | null>(null);
-  const [brightnessPct, setBrightnessPct] = useState<number>(80);
-  const [wifiEnabled, setWifiEnabled] = useState<boolean>(true);
-  const [btConnected, setBtConnected] = useState<boolean>(true);
+  const brightnessPct = settings.brightnessPct ?? 80;
+  const wifiEnabled = settings.wifiEnabled ?? true;
+  const btConnected = settings.btConnected ?? true;
 
   const batteryLevel = Math.max(1, Math.min(100, Math.round(biometrics.batteryLevel ?? 84)));
   const isCharging = Boolean(biometrics.isCharging);
@@ -340,7 +342,7 @@ export const QuickSettingsShade: React.FC<QuickSettingsShadeProps> = ({
                                   className="font-mono"
                                   onClick={() => {
                                     onHaptic('#F0D57B');
-                                    setBrightnessPct(lvl);
+                                    onUpdateSettings({ brightnessPct: lvl });
                                   }}
                                 />
                               ))}
@@ -476,7 +478,7 @@ export const QuickSettingsShade: React.FC<QuickSettingsShadeProps> = ({
                             className="flex-1 gap-1 py-1.5 text-[10.5px]"
                             onClick={() => {
                               onHaptic('#93BBE0');
-                              setBtConnected((v) => !v);
+                              onUpdateSettings({ btConnected: !btConnected });
                             }}
                           >
                             <Bluetooth className="h-3 w-3" />
@@ -495,7 +497,7 @@ export const QuickSettingsShade: React.FC<QuickSettingsShadeProps> = ({
                             className="flex-1 gap-1 py-1.5 text-[10.5px]"
                             onClick={() => {
                               onHaptic('#93BBE0');
-                              setWifiEnabled((v) => !v);
+                              onUpdateSettings({ wifiEnabled: !wifiEnabled });
                             }}
                           >
                             <Wifi className="h-3 w-3" />
@@ -601,6 +603,7 @@ interface NotificationsDrawerProps {
   onOpenEmotions: () => void;
   onOpenRoutines: () => void;
   onOpenTrends: () => void;
+  onDismissNotification: (id: string) => void;
   onClearAll: () => void;
   onClose: () => void;
   onHaptic: (color?: string) => void;
@@ -615,11 +618,15 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   onOpenEmotions,
   onOpenRoutines,
   onOpenTrends,
+  onDismissNotification,
   onClearAll,
   onClose,
   onHaptic,
 }) => {
+  const activeNotifications = notifications.filter((n) => !n.dismissed);
+
   const handleAction = (n: StressAlertItem) => {
+    onDismissNotification(n.id);
     onClose();
     if (n.actionTarget === 'emotions') {
       onHaptic('#F0D57B');
@@ -694,13 +701,13 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
               <h2 className="text-[13.5px] font-bold tracking-tight">Notifications</h2>
             </div>
             <p className="mt-0.5 font-mono text-[9.5px] text-[#9CA3A0] tabular-nums">
-              {notifications.length === 0
+              {activeNotifications.length === 0
                 ? 'All caught up'
-                : `${notifications.length} from WELLBE+`}
+                : `${activeNotifications.length} from WELLBE+`}
             </p>
           </div>
 
-          {notifications.length === 0 ? (
+          {activeNotifications.length === 0 ? (
             <div className="mt-2 flex flex-col items-center justify-center rounded-[22px] border border-[#2B312F] bg-[#181C1B] px-4 py-8 text-center">
               <Sparkles className="mb-2 h-6 w-6 text-[#63D4A3]" />
               <p className="text-[13px] font-semibold text-[#F4F6F5]">Quiet &amp; Clear</p>
@@ -709,7 +716,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
               </p>
             </div>
           ) : (
-            notifications.map((n) => {
+            activeNotifications.map((n) => {
               const vis = getVisuals(n);
               const Icon = vis.icon;
               return (
@@ -729,16 +736,30 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                       <Icon className="h-3.5 w-3.5" />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center justify-between gap-1.5">
                         <span
-                          className="text-[9.5px] font-bold tracking-wide"
+                          className="truncate text-[9.5px] font-bold tracking-wide"
                           style={{ color: vis.accent }}
                         >
                           {n.appName || 'WELLBE+'}
                         </span>
-                        <span className="font-mono text-[9.5px] text-[#9CA3A0] tabular-nums">
-                          {formatRelativeTime(n.timestamp)}
-                        </span>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <span className="font-mono text-[9.5px] text-[#9CA3A0] tabular-nums">
+                            {formatRelativeTime(n.timestamp)}
+                          </span>
+                          <ExpressiveIconButton
+                            variant="standard"
+                            size={22}
+                            ariaLabel={`Dismiss ${n.title}`}
+                            accentColor="#9CA3A0"
+                            onClick={() => {
+                              onHaptic();
+                              onDismissNotification(n.id);
+                            }}
+                          >
+                            <X className="h-3 w-3" />
+                          </ExpressiveIconButton>
+                        </div>
                       </div>
                       <p className="mt-0.5 text-[12px] font-bold leading-tight text-[#F4F6F5]">
                         {n.title}
@@ -768,7 +789,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
             })
           )}
 
-          {notifications.length > 0 && (
+          {activeNotifications.length > 0 && (
             <ExpressiveButton
               variant="outlined"
               size="xs"

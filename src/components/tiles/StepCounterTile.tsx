@@ -15,7 +15,7 @@ interface StepCounterTileProps {
 
 const DAY_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-export const StepCounterTile: React.FC<StepCounterTileProps> = ({
+export const StepCounterTile: React.FC<StepCounterTileProps> = React.memo(({
   timeText,
   steps,
   goal = 10000,
@@ -186,4 +186,4 @@ export const StepCounterTile: React.FC<StepCounterTileProps> = ({
       </div>
     </div>
   );
-};
+});

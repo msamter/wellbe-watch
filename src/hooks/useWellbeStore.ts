@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createSeedState } from '../data/seedData';
 import {
   AppSettings,
+  DailyBiometricDay,
   GratitudeEntry,
   LiveBiometrics,
   MoodEntry,
@@ -11,38 +12,386 @@ import {
   StressAlertItem,
   WellbeState,
 } from '../types';
-import { computeAnalyticsSummary } from '../utils/coachEngine';
+import { computeAnalyticsSummary, formatLocalDateISO } from '../utils/coachEngine';
 
 export const STORAGE_KEY = 'wellbe_pixel_watch_3_2_state';
+
+function rollDailyBiometricsToToday(
+  daily: DailyBiometricDay[],
+  live: LiveBiometrics
+): DailyBiometricDay[] {
+  const today = new Date();
+  const todayISO = formatLocalDateISO(today);
+  if (daily.length === 0) {
+    return [
+      {
+        dateISO: todayISO,
+        avgHr: live.hr,
+        restingHr: Math.max(52, live.hr - 8),
+        avgHrv: live.hrv,
+        sleepHours: live.sleepHours,
+        sleepDeepPct: 21,
+        sleepRemPct: 24,
+        steps: 0,
+      },
+    ];
+  }
+
+  const last = daily[daily.length - 1];
+  if (last.dateISO >= todayISO) return daily;
+
+  const lastDate = new Date(`${last.dateISO}T12:00:00`);
+  if (Number.isNaN(lastDate.getTime())) return daily;
+
+  const todayNoon = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12, 0, 0);
+  const diffDays = Math.min(
+    30,
+    Math.max(1, Math.round((todayNoon.getTime() - lastDate.getTime()) / (24 * 60 * 60 * 1000)))
+  );
+
+  const rolled = [...daily];
+  for (let step = 1; step <= diffDays; step++) {
+    const nextDate = new Date(lastDate);
+    nextDate.setDate(lastDate.getDate() + step);
+    const isToday = step === diffDays;
+    rolled.push({
+      dateISO: formatLocalDateISO(nextDate),
+      avgHr: isToday ? live.hr : last.avgHr,
+      restingHr: last.restingHr,
+      avgHrv: isToday ? live.hrv : last.avgHrv,
+      sleepHours: isToday ? live.sleepHours : last.sleepHours,
+      sleepDeepPct: last.sleepDeepPct,
+      sleepRemPct: last.sleepRemPct,
+      steps: isToday ? 0 : last.steps ?? 6800,
+    });
+  }
+  return rolled.slice(-30);
+}
+
+const VALID_QUADRANTS = new Set<RulerQuadrant>(['red', 'yellow', 'blue', 'green']);
+const VALID_CEDA = new Set<LiveBiometrics['cedaLevel']>(['calm', 'moderate', 'elevated']);
+const VALID_FINISHES = new Set<AppSettings['caseFinish']>(['obsidian', 'silver', 'champagne']);
+const VALID_VOICES = new Set<AppSettings['anchorVoice']>(['tender', 'warm', 'grounded']);
+const VALID_SHIFT_RATINGS = new Set<NonNullable<ResetSession['shiftRating']>>([
+  'calmer',
+  'same',
+  'extended',
+]);
+const VALID_ROUTINE_TAGS = new Set<ScheduledRoutine['tag']>([
+  'Restorative',
+  'Grounding',
+  'De-escalation',
+  'Focus',
+]);
+const VALID_NOTIF_CATEGORIES = new Set<NonNullable<StressAlertItem['category']>>([
+  'wellbe-alert',
+  'wellbe-routine',
+  'wellbe-checkin',
+  'wellbe-insight',
+]);
+const VALID_NOTIF_TARGETS = new Set<NonNullable<StressAlertItem['actionTarget']>>([
+  'panic',
+  'emotions',
+  'routines',
+  'trends',
+]);
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function isValidQuadrant(v: unknown): v is RulerQuadrant {
+  return typeof v === 'string' && VALID_QUADRANTS.has(v as RulerQuadrant);
+}
+
+function isValidTimestamp(v: unknown): v is string {
+  return typeof v === 'string' && v.length > 0 && !Number.isNaN(Date.parse(v));
+}
+
+function clampFinite(v: unknown, min: number, max: number, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
+}
+
+function sanitizeMoods(raw: unknown): MoodEntry[] | null {
+  if (!Array.isArray(raw)) return null;
+  const clean: MoodEntry[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    if (
+      typeof item.id !== 'string' ||
+      !item.id ||
+      !isValidTimestamp(item.timestamp) ||
+      !isValidQuadrant(item.quadrant) ||
+      typeof item.emotion !== 'string' ||
+      !item.emotion.trim()
+    ) {
+      continue;
+    }
+    const tags = Array.isArray(item.tags)
+      ? item.tags.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+      : [];
+    clean.push({
+      id: item.id,
+      timestamp: item.timestamp,
+      quadrant: item.quadrant,
+      emotion: item.emotion.trim(),
+      tags,
+      note: typeof item.note === 'string' ? item.note : undefined,
+      hrAtLog: Math.round(clampFinite(item.hrAtLog, 35, 220, 72)),
+      hrvAtLog: Math.round(clampFinite(item.hrvAtLog, 5, 200, 60)),
+      sleepHoursAtLog: Number(clampFinite(item.sleepHoursAtLog, 0, 16, 7.2).toFixed(2)),
+    });
+  }
+  return raw.length > 0 && clean.length === 0 ? null : clean;
+}
+
+function sanitizeGratitudes(raw: unknown): GratitudeEntry[] | null {
+  if (!Array.isArray(raw)) return null;
+  const clean: GratitudeEntry[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    if (
+      typeof item.id !== 'string' ||
+      !item.id ||
+      !isValidTimestamp(item.timestamp) ||
+      typeof item.text !== 'string' ||
+      !item.text.trim()
+    ) {
+      continue;
+    }
+    clean.push({
+      id: item.id,
+      timestamp: item.timestamp,
+      text: item.text.trim(),
+      tag: typeof item.tag === 'string' && item.tag.trim() ? item.tag.trim() : 'Quiet Moment',
+      linkedQuadrant: isValidQuadrant(item.linkedQuadrant) ? item.linkedQuadrant : undefined,
+    });
+  }
+  return raw.length > 0 && clean.length === 0 ? null : clean;
+}
+
+function sanitizeResets(raw: unknown): ResetSession[] | null {
+  if (!Array.isArray(raw)) return null;
+  const clean: ResetSession[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    if (
+      typeof item.id !== 'string' ||
+      !item.id ||
+      !isValidTimestamp(item.timestamp) ||
+      typeof item.protocolId !== 'string' ||
+      typeof item.protocolName !== 'string'
+    ) {
+      continue;
+    }
+    const shiftRating =
+      typeof item.shiftRating === 'string' &&
+      VALID_SHIFT_RATINGS.has(item.shiftRating as NonNullable<ResetSession['shiftRating']>)
+        ? (item.shiftRating as ResetSession['shiftRating'])
+        : undefined;
+    clean.push({
+      id: item.id,
+      timestamp: item.timestamp,
+      protocolId: item.protocolId,
+      protocolName: item.protocolName,
+      durationMin: Number(clampFinite(item.durationMin, 0.5, 60, 3).toFixed(1)),
+      completed: typeof item.completed === 'boolean' ? item.completed : true,
+      startHr: Math.round(clampFinite(item.startHr, 35, 220, 78)),
+      endHr: Math.round(clampFinite(item.endHr, 35, 220, 70)),
+      shiftRating,
+    });
+  }
+  return raw.length > 0 && clean.length === 0 ? null : clean;
+}
+
+function sanitizeScheduledRoutines(raw: unknown): ScheduledRoutine[] | null {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const clean: ScheduledRoutine[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    if (
+      typeof item.id !== 'string' ||
+      !item.id ||
+      typeof item.name !== 'string' ||
+      !item.name.trim() ||
+      typeof item.timeLabel !== 'string' ||
+      typeof item.daysLabel !== 'string' ||
+      typeof item.protocolId !== 'string'
+    ) {
+      continue;
+    }
+    const tag: ScheduledRoutine['tag'] =
+      typeof item.tag === 'string' && VALID_ROUTINE_TAGS.has(item.tag as ScheduledRoutine['tag'])
+        ? (item.tag as ScheduledRoutine['tag'])
+        : 'Grounding';
+    clean.push({
+      id: item.id,
+      name: item.name.trim(),
+      timeLabel: item.timeLabel,
+      daysLabel: item.daysLabel,
+      durationMin: Math.round(clampFinite(item.durationMin, 1, 30, 3)),
+      protocolId: item.protocolId,
+      tag,
+      active: typeof item.active === 'boolean' ? item.active : true,
+    });
+  }
+  return clean.length > 0 ? clean : null;
+}
+
+function sanitizeDailyBiometrics(raw: unknown): DailyBiometricDay[] | null {
+  if (!Array.isArray(raw) || raw.length === 0) return null;
+  const clean: DailyBiometricDay[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    if (typeof item.dateISO !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(item.dateISO)) continue;
+    clean.push({
+      dateISO: item.dateISO,
+      avgHr: Math.round(clampFinite(item.avgHr, 35, 220, 70)),
+      restingHr: Math.round(clampFinite(item.restingHr, 35, 160, 62)),
+      avgHrv: Math.round(clampFinite(item.avgHrv, 5, 200, 60)),
+      sleepHours: Number(clampFinite(item.sleepHours, 0, 16, 7.2).toFixed(2)),
+      sleepDeepPct: Math.round(clampFinite(item.sleepDeepPct, 0, 60, 21)),
+      sleepRemPct: Math.round(clampFinite(item.sleepRemPct, 0, 60, 24)),
+      steps:
+        typeof item.steps === 'number' && Number.isFinite(item.steps)
+          ? Math.round(clampFinite(item.steps, 0, 50000, 6800))
+          : undefined,
+    });
+  }
+  return clean.length > 0 ? clean : null;
+}
+
+function sanitizeLiveBiometrics(raw: unknown, seed: LiveBiometrics): LiveBiometrics {
+  if (!isRecord(raw)) return seed;
+  const hr = Math.round(clampFinite(raw.hr, 35, 220, seed.hr));
+  const hrv = Math.round(clampFinite(raw.hrv, 5, 200, seed.hrv));
+  const sleepHours = Number(clampFinite(raw.sleepHours, 0, 16, seed.sleepHours).toFixed(2));
+  const cedaLevel: LiveBiometrics['cedaLevel'] =
+    typeof raw.cedaLevel === 'string' &&
+    VALID_CEDA.has(raw.cedaLevel as LiveBiometrics['cedaLevel'])
+      ? (raw.cedaLevel as LiveBiometrics['cedaLevel'])
+      : seed.cedaLevel;
+  const rawHistory = Array.isArray(raw.hrHistory)
+    ? raw.hrHistory
+        .filter((n): n is number => typeof n === 'number' && Number.isFinite(n))
+        .map((n) => Math.round(Math.max(35, Math.min(220, n))))
+        .slice(-12)
+    : [];
+  return {
+    hr,
+    hrv,
+    sleepHours,
+    cedaLevel,
+    readiness: Math.round(clampFinite(raw.readiness, 1, 100, calcReadiness(hr, hrv, sleepHours, cedaLevel))),
+    hrHistory: rawHistory.length > 0 ? rawHistory : seed.hrHistory,
+    batteryLevel: Math.round(clampFinite(raw.batteryLevel, 1, 100, seed.batteryLevel)),
+    isCharging: typeof raw.isCharging === 'boolean' ? raw.isCharging : seed.isCharging,
+    lastSyncedAt: isValidTimestamp(raw.lastSyncedAt) ? raw.lastSyncedAt : seed.lastSyncedAt,
+  };
+}
+
+function sanitizeSettings(raw: unknown, seed: AppSettings): AppSettings {
+  if (!isRecord(raw)) return seed;
+  return {
+    aodEnabled: typeof raw.aodEnabled === 'boolean' ? raw.aodEnabled : seed.aodEnabled,
+    audioEnabled: typeof raw.audioEnabled === 'boolean' ? raw.audioEnabled : seed.audioEnabled,
+    hapticsEnabled: typeof raw.hapticsEnabled === 'boolean' ? raw.hapticsEnabled : seed.hapticsEnabled,
+    dndStressAlerts:
+      typeof raw.dndStressAlerts === 'boolean' ? raw.dndStressAlerts : seed.dndStressAlerts,
+    caseFinish:
+      typeof raw.caseFinish === 'string' &&
+      VALID_FINISHES.has(raw.caseFinish as AppSettings['caseFinish'])
+        ? (raw.caseFinish as AppSettings['caseFinish'])
+        : seed.caseFinish,
+    defaultResetMinutes: Math.round(clampFinite(raw.defaultResetMinutes, 1, 30, seed.defaultResetMinutes)),
+    anchorVoice:
+      typeof raw.anchorVoice === 'string' &&
+      VALID_VOICES.has(raw.anchorVoice as AppSettings['anchorVoice'])
+        ? (raw.anchorVoice as AppSettings['anchorVoice'])
+        : seed.anchorVoice,
+    brightnessPct: Math.round(clampFinite(raw.brightnessPct, 10, 100, seed.brightnessPct)),
+    wifiEnabled: typeof raw.wifiEnabled === 'boolean' ? raw.wifiEnabled : seed.wifiEnabled,
+    btConnected: typeof raw.btConnected === 'boolean' ? raw.btConnected : seed.btConnected,
+  };
+}
+
+function sanitizeNotifications(raw: unknown): StressAlertItem[] | null {
+  if (!Array.isArray(raw)) return null;
+  const clean: StressAlertItem[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    if (
+      typeof item.id !== 'string' ||
+      !item.id ||
+      !isValidTimestamp(item.timestamp) ||
+      typeof item.title !== 'string' ||
+      typeof item.detail !== 'string'
+    ) {
+      continue;
+    }
+    clean.push({
+      id: item.id,
+      timestamp: item.timestamp,
+      title: item.title,
+      detail: item.detail,
+      hr:
+        typeof item.hr === 'number' && Number.isFinite(item.hr)
+          ? Math.round(clampFinite(item.hr, 35, 220, 88))
+          : undefined,
+      cedaLevel:
+        typeof item.cedaLevel === 'string' &&
+        VALID_CEDA.has(item.cedaLevel as LiveBiometrics['cedaLevel'])
+          ? (item.cedaLevel as LiveBiometrics['cedaLevel'])
+          : undefined,
+      appName: typeof item.appName === 'string' ? item.appName : undefined,
+      category:
+        typeof item.category === 'string' &&
+        VALID_NOTIF_CATEGORIES.has(item.category as NonNullable<StressAlertItem['category']>)
+          ? (item.category as StressAlertItem['category'])
+          : undefined,
+      actionLabel: typeof item.actionLabel === 'string' ? item.actionLabel : undefined,
+      actionTarget:
+        typeof item.actionTarget === 'string' &&
+        VALID_NOTIF_TARGETS.has(item.actionTarget as NonNullable<StressAlertItem['actionTarget']>)
+          ? (item.actionTarget as StressAlertItem['actionTarget'])
+          : undefined,
+      dismissed: typeof item.dismissed === 'boolean' ? item.dismissed : false,
+    });
+  }
+  return raw.length > 0 && clean.length === 0 ? null : clean;
+}
 
 function loadInitialState(): WellbeState {
   if (typeof window === 'undefined') return createSeedState();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return createSeedState();
-    const parsed = JSON.parse(raw) as Partial<WellbeState>;
-    if (!parsed || !Array.isArray(parsed.moods) || !parsed.liveBiometrics || !parsed.settings) {
-      return createSeedState();
-    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return createSeedState();
     const seed = createSeedState();
+    const moods = sanitizeMoods(parsed.moods);
+    if (moods === null) return seed;
+
+    const mergedLive = sanitizeLiveBiometrics(parsed.liveBiometrics, seed.liveBiometrics);
+    const cleanDaily = sanitizeDailyBiometrics(parsed.dailyBiometrics) ?? seed.dailyBiometrics;
+    const cleanNotifications = sanitizeNotifications(parsed.notifications);
+    const isLegacySingleNotif =
+      cleanNotifications !== null &&
+      cleanNotifications.length === 1 &&
+      cleanNotifications[0]?.id === 'notif-1';
+
     return {
-      moods: parsed.moods,
-      gratitudes: Array.isArray(parsed.gratitudes) ? parsed.gratitudes : seed.gratitudes,
-      resets: Array.isArray(parsed.resets) ? parsed.resets : seed.resets,
+      moods,
+      gratitudes: sanitizeGratitudes(parsed.gratitudes) ?? seed.gratitudes,
+      resets: sanitizeResets(parsed.resets) ?? seed.resets,
       scheduledRoutines:
-        Array.isArray(parsed.scheduledRoutines) && parsed.scheduledRoutines.length > 0
-          ? parsed.scheduledRoutines
-          : seed.scheduledRoutines,
-      dailyBiometrics:
-        Array.isArray(parsed.dailyBiometrics) && parsed.dailyBiometrics.length > 0
-          ? parsed.dailyBiometrics
-          : seed.dailyBiometrics,
-      liveBiometrics: { ...seed.liveBiometrics, ...parsed.liveBiometrics },
-      settings: { ...seed.settings, ...parsed.settings },
+        sanitizeScheduledRoutines(parsed.scheduledRoutines) ?? seed.scheduledRoutines,
+      dailyBiometrics: rollDailyBiometricsToToday(cleanDaily, mergedLive),
+      liveBiometrics: mergedLive,
+      settings: sanitizeSettings(parsed.settings, seed.settings),
       notifications:
-        Array.isArray(parsed.notifications) &&
-        !(parsed.notifications.length === 1 && parsed.notifications[0]?.id === 'notif-1')
-          ? parsed.notifications
+        cleanNotifications !== null && !isLegacySingleNotif
+          ? cleanNotifications
           : seed.notifications,
     };
   } catch {
@@ -56,6 +405,12 @@ function calcReadiness(hr: number, hrv: number, sleepHours: number, ceda: LiveBi
   const hrPenalty = hr > 85 ? Math.min(20, (hr - 85) * 0.4) : 0;
   const cedaPenalty = ceda === 'elevated' ? 14 : ceda === 'moderate' ? 6 : 0;
   return Math.max(22, Math.min(99, Math.round(20 + sleepScore + hrvScore - hrPenalty - cedaPenalty)));
+}
+
+function escapeCsvCell(raw: unknown): string {
+  const normalized = String(raw ?? '').replace(/\r?\n/g, ' ');
+  const neutralized = /^[=+\-@\t\r]/.test(normalized) ? `'${normalized}` : normalized;
+  return `"${neutralized.replace(/"/g, '""')}"`;
 }
 
 function triggerFileDownload(filename: string, content: string, mimeType: string): void {
@@ -75,6 +430,8 @@ export function useWellbeStore() {
   const [activeStressAlert, setActiveStressAlert] = useState<StressAlertItem | null>(null);
   const stateRef = useRef<WellbeState>(state);
   stateRef.current = state;
+  const activeStressAlertRef = useRef<StressAlertItem | null>(activeStressAlert);
+  activeStressAlertRef.current = activeStressAlert;
 
   // Debounced localStorage persistence to prevent synchronous JSON serialization jank during slider drags
   useEffect(() => {
@@ -298,12 +655,19 @@ export function useWellbeStore() {
             ? [...prev.liveBiometrics.hrHistory.slice(-11), hr]
             : prev.liveBiometrics.hrHistory;
 
+        const rolledDaily = rollDailyBiometricsToToday(prev.dailyBiometrics, {
+          ...prev.liveBiometrics,
+          hr,
+          hrv,
+          sleepHours,
+          cedaLevel,
+        });
         const nextDaily =
-          patch.sleepHours !== undefined && prev.dailyBiometrics.length > 0
-            ? prev.dailyBiometrics.map((d, i, arr) =>
+          patch.sleepHours !== undefined && rolledDaily.length > 0
+            ? rolledDaily.map((d, i, arr) =>
                 i === arr.length - 1 ? { ...d, sleepHours } : d
               )
-            : prev.dailyBiometrics;
+            : rolledDaily;
 
         return {
           ...prev,
@@ -363,8 +727,26 @@ export function useWellbeStore() {
     setActiveStressAlert(alert);
   }, []);
 
+  const dismissNotification = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((n) =>
+        n.id === id ? { ...n, dismissed: true } : n
+      ),
+    }));
+  }, []);
+
   const dismissStressAlert = useCallback(() => {
+    const activeId = activeStressAlertRef.current?.id;
     setActiveStressAlert(null);
+    if (activeId) {
+      setState((prev) => ({
+        ...prev,
+        notifications: prev.notifications.map((n) =>
+          n.id === activeId ? { ...n, dismissed: true } : n
+        ),
+      }));
+    }
   }, []);
 
   const clearNotifications = useCallback(() => {
@@ -377,14 +759,16 @@ export function useWellbeStore() {
   const syncNow = useCallback(() => {
     setState((prev) => {
       const slightHr = Math.max(54, Math.min(138, prev.liveBiometrics.hr + (Math.random() > 0.5 ? 1 : -1)));
+      const nextLive = {
+        ...prev.liveBiometrics,
+        hr: slightHr,
+        hrHistory: [...prev.liveBiometrics.hrHistory.slice(-11), slightHr],
+        lastSyncedAt: new Date().toISOString(),
+      };
       return {
         ...prev,
-        liveBiometrics: {
-          ...prev.liveBiometrics,
-          hr: slightHr,
-          hrHistory: [...prev.liveBiometrics.hrHistory.slice(-11), slightHr],
-          lastSyncedAt: new Date().toISOString(),
-        },
+        dailyBiometrics: rollDailyBiometricsToToday(prev.dailyBiometrics, nextLive),
+        liveBiometrics: nextLive,
       };
     });
   }, []);
@@ -392,8 +776,7 @@ export function useWellbeStore() {
   const updateTodaySteps = useCallback((steps: number) => {
     const clamped = Math.max(0, Math.min(50000, Math.round(steps)));
     setState((prev) => {
-      if (prev.dailyBiometrics.length === 0) return prev;
-      const nextDaily = [...prev.dailyBiometrics];
+      const nextDaily = [...rollDailyBiometricsToToday(prev.dailyBiometrics, prev.liveBiometrics)];
       const lastIdx = nextDaily.length - 1;
       nextDaily[lastIdx] = {
         ...nextDaily[lastIdx],
@@ -409,12 +792,10 @@ export function useWellbeStore() {
   const updateTodaySleep = useCallback((hours: number) => {
     const clamped = Number(Math.max(3.0, Math.min(11.0, hours)).toFixed(2));
     setState((prev) => {
-      const nextDaily =
-        prev.dailyBiometrics.length > 0
-          ? prev.dailyBiometrics.map((d, i, arr) =>
-              i === arr.length - 1 ? { ...d, sleepHours: clamped } : d
-            )
-          : prev.dailyBiometrics;
+      const rolledDaily = rollDailyBiometricsToToday(prev.dailyBiometrics, prev.liveBiometrics);
+      const nextDaily = rolledDaily.map((d, i, arr) =>
+        i === arr.length - 1 ? { ...d, sleepHours: clamped } : d
+      );
       const readiness = calcReadiness(
         prev.liveBiometrics.hr,
         prev.liveBiometrics.hrv,
@@ -461,7 +842,7 @@ export function useWellbeStore() {
       dailyBiometrics: cur.dailyBiometrics,
     };
     triggerFileDownload(
-      `wellbe-pixel-watch-log-${new Date().toISOString().slice(0, 10)}.json`,
+      `wellbe-pixel-watch-log-${formatLocalDateISO(new Date())}.json`,
       JSON.stringify(payload, null, 2),
       'application/json'
     );
@@ -482,7 +863,7 @@ export function useWellbeStore() {
         String(m.hrAtLog),
         String(m.hrvAtLog),
         String(m.sleepHoursAtLog),
-        (m.note || '').replace(/"/g, '""'),
+        m.note || '',
       ]);
     }
     for (const g of cur.gratitudes) {
@@ -495,7 +876,7 @@ export function useWellbeStore() {
         '',
         '',
         '',
-        g.text.replace(/"/g, '""'),
+        g.text,
       ]);
     }
     for (const r of cur.resets) {
@@ -512,9 +893,9 @@ export function useWellbeStore() {
       ]);
     }
 
-    const csv = rows.map((r) => r.map((v) => `"${v}"`).join(',')).join('\n');
+    const csv = rows.map((r) => r.map((v) => escapeCsvCell(v)).join(',')).join('\n');
     triggerFileDownload(
-      `wellbe-mood-log-${new Date().toISOString().slice(0, 10)}.csv`,
+      `wellbe-mood-log-${formatLocalDateISO(new Date())}.csv`,
       csv,
       'text/csv;charset=utf-8'
     );
@@ -550,7 +931,7 @@ export function useWellbeStore() {
     ].join('\n');
 
     triggerFileDownload(
-      `wellbe-therapist-summary-${rangeDays}d-${new Date().toISOString().slice(0, 10)}.md`,
+      `wellbe-therapist-summary-${rangeDays}d-${formatLocalDateISO(new Date())}.md`,
       md,
       'text/markdown;charset=utf-8'
     );
@@ -569,6 +950,7 @@ export function useWellbeStore() {
     toggleScheduledRoutine,
     updateBiometrics,
     triggerStressSpike,
+    dismissNotification,
     dismissStressAlert,
     clearNotifications,
     syncNow,

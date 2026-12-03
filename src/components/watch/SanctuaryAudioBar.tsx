@@ -9,19 +9,27 @@ import { ExpressiveIconButton } from './ExpressiveControls';
 
 export interface SanctuaryAudioBarProps {
   autoPlay?: boolean;
+  audioEnabled?: boolean;
   compact?: boolean;
   onHaptic: (color?: string) => void;
 }
 
 export const SanctuaryAudioBar: React.FC<SanctuaryAudioBarProps> = ({
   autoPlay = false,
+  audioEnabled = true,
   compact = false,
   onHaptic,
 }) => {
-  const [playing, setPlaying] = useState(autoPlay);
+  const [playing, setPlaying] = useState(autoPlay && audioEnabled);
   const [volume, setVolume] = useState(0.68);
   const volumeRef = useRef(volume);
   volumeRef.current = volume;
+
+  useEffect(() => {
+    if (!audioEnabled) {
+      setPlaying(false);
+    }
+  }, [audioEnabled]);
 
   useEffect(() => {
     if (playing) {

@@ -35,7 +35,7 @@ interface WatchFaceTileProps {
   onHaptic: (color?: string) => void;
 }
 
-export const WatchFaceTile: React.FC<WatchFaceTileProps> = ({
+export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
   now,
   latestMood,
   biometrics,
@@ -376,4 +376,4 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = ({
       )}
     </div>
   );
-};
+});

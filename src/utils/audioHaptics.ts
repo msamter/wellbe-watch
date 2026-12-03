@@ -15,6 +15,17 @@ function getAudioContext(): AudioContext | null {
   return sharedAudioCtx;
 }
 
+function disconnectNodes(nodes: (AudioNode | null | undefined)[]): void {
+  for (const node of nodes) {
+    if (!node) continue;
+    try {
+      node.disconnect();
+    } catch {
+      // ignore already-disconnected nodes
+    }
+  }
+}
+
 export function playCrownClick(enabled: boolean): void {
   if (!enabled) return;
   try {
@@ -30,6 +41,7 @@ export function playCrownClick(enabled: boolean): void {
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.022);
     osc.connect(gain);
     gain.connect(ctx.destination);
+    osc.onended = () => disconnectNodes([osc, gain]);
     osc.start(now);
     osc.stop(now + 0.024);
   } catch {
@@ -52,6 +64,7 @@ export function playTapTick(enabled: boolean): void {
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
     osc.connect(gain);
     gain.connect(ctx.destination);
+    osc.onended = () => disconnectNodes([osc, gain]);
     osc.start(now);
     osc.stop(now + 0.035);
   } catch {
@@ -75,6 +88,7 @@ export function playConfirmChime(enabled: boolean): void {
       gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.24);
       osc.connect(gain);
       gain.connect(ctx.destination);
+      osc.onended = () => disconnectNodes([osc, gain]);
       osc.start(now + i * 0.08);
       osc.stop(now + i * 0.08 + 0.26);
     });
@@ -107,6 +121,7 @@ export function playBreathCue(enabled: boolean, phase: 'inhale' | 'inhale2' | 'h
 
     osc.connect(gain);
     gain.connect(ctx.destination);
+    osc.onended = () => disconnectNodes([osc, gain]);
     osc.start(now);
     osc.stop(now + 0.75);
   } catch {
@@ -131,6 +146,7 @@ export function playPanicAnchorBell(enabled: boolean): void {
       gain.gain.exponentialRampToValueAtTime(0.0005, now + 1.9);
       osc.connect(gain);
       gain.connect(ctx.destination);
+      osc.onended = () => disconnectNodes([osc, gain]);
       osc.start(now);
       osc.stop(now + 1.95);
     });
@@ -161,10 +177,21 @@ let currentVoicePreset: AnchorVoicePreset = 'tender';
 let serverTtsBackoffUntil = 0;
 let serverTtsNotice: string | null = null;
 
-// Client-side cache of base64 WAV audio, decoded AudioBuffers, and in-flight fetches
+// Bounded client-side caches of base64 WAV audio, decoded AudioBuffers, and in-flight fetches
+const MAX_CLIENT_VOICE_CACHE = 24;
 const clientVoiceBase64Cache = new Map<string, string>();
 const clientVoiceBufferCache = new Map<string, AudioBuffer>();
 const clientVoiceInFlight = new Map<string, Promise<string>>();
+
+function setBoundedMap<T>(map: Map<string, T>, key: string, value: T, maxSize: number): void {
+  if (map.has(key)) {
+    map.delete(key);
+  } else if (map.size >= maxSize) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey !== undefined) map.delete(oldestKey);
+  }
+  map.set(key, value);
+}
 
 // Locked on-device voice per preset for voice consistency across grounding cues
 let cachedVoices: SpeechSynthesisVoice[] = [];
@@ -363,7 +390,7 @@ async function fetchCalmAnchorBase64(
     }
     serverTtsBackoffUntil = 0;
     serverTtsNotice = null;
-    clientVoiceBase64Cache.set(cacheKey, data.audioBase64);
+    setBoundedMap(clientVoiceBase64Cache, cacheKey, data.audioBase64, MAX_CLIENT_VOICE_CACHE);
     return data.audioBase64;
   })().finally(() => {
     clientVoiceInFlight.delete(cacheKey);
@@ -389,7 +416,7 @@ async function playStudioWavBuffer(
   if (!decoded) {
     const rawBuf = base64ToArrayBuffer(audioBase64);
     decoded = await ctx.decodeAudioData(rawBuf.slice(0));
-    clientVoiceBufferCache.set(cacheKey, decoded);
+    setBoundedMap(clientVoiceBufferCache, cacheKey, decoded, MAX_CLIENT_VOICE_CACHE);
   }
   if (sessionId !== activeSpeechSessionId) return true;
 
@@ -972,10 +999,14 @@ const PASTORAL_SCORE: SanctuaryBar[] = [
 
 interface SanctuaryEngine {
   masterGain: GainNode;
+  compressor: DynamicsCompressorNode;
+  warmthShelf: BiquadFilterNode;
   dryBus: GainNode;
   reverbSend: GainNode;
   convolver: ConvolverNode;
+  wetFilter: BiquadFilterNode;
   lfoOsc: OscillatorNode;
+  lfoGain: GainNode;
   padFilter: BiquadFilterNode;
   padVoices: { oscA: OscillatorNode; oscB: OscillatorNode; gain: GainNode }[];
   timerId: number;
@@ -1058,6 +1089,8 @@ function scheduleFeltPianoNote(
   ];
 
   const stopTime = startTime + durSec + 1.5;
+  const noteNodes: (AudioNode | null)[] = [noteFilter, env, panner];
+  let lastOsc: OscillatorNode | null = null;
   for (const p of partials) {
     const osc = ctx.createOscillator();
     const pg = ctx.createGain();
@@ -1067,8 +1100,13 @@ function scheduleFeltPianoNote(
     pg.gain.setValueAtTime(p.amp, startTime);
     osc.connect(pg);
     pg.connect(noteFilter);
+    noteNodes.push(osc, pg);
+    lastOsc = osc;
     osc.start(startTime);
     osc.stop(stopTime);
+  }
+  if (lastOsc) {
+    lastOsc.onended = () => disconnectNodes(noteNodes);
   }
 }
 
@@ -1107,8 +1145,8 @@ function scheduleHarpPluck(
   g2.connect(filter);
   filter.connect(env);
 
-  if (ctx.createStereoPanner) {
-    const panner = ctx.createStereoPanner();
+  const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+  if (panner) {
     panner.pan.setValueAtTime(panPos, startTime);
     env.connect(panner);
     panner.connect(dryDest);
@@ -1118,6 +1156,7 @@ function scheduleHarpPluck(
     env.connect(wetDest);
   }
 
+  osc1.onended = () => disconnectNodes([osc1, osc2, g2, filter, env, panner]);
   osc1.start(startTime);
   osc2.start(startTime);
   osc1.stop(startTime + 2.25);
@@ -1161,8 +1200,8 @@ function scheduleMorningFluteNote(
   osc.connect(filter);
   filter.connect(env);
 
-  if (ctx.createStereoPanner) {
-    const panner = ctx.createStereoPanner();
+  const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+  if (panner) {
     panner.pan.setValueAtTime(-0.18, startTime);
     env.connect(panner);
     panner.connect(dryDest);
@@ -1172,25 +1211,33 @@ function scheduleMorningFluteNote(
     env.connect(wetDest);
   }
 
+  osc.onended = () => disconnectNodes([osc, vib, vibGain, filter, env, panner]);
   osc.start(startTime);
   vib.start(startTime);
   osc.stop(startTime + durSec + 0.75);
   vib.stop(startTime + durSec + 0.75);
 }
 
+let sanctuaryTargetVolume = 0.68;
+let sanctuaryDucked = false;
+
 export function startSanctuaryAudio(volume: number): void {
+  const preserveDuck = sanctuaryDucked;
   stopSanctuaryAudio();
+  sanctuaryDucked = preserveDuck;
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
 
     const now = ctx.currentTime;
     const clampedVol = Math.max(0, Math.min(1, volume));
+    sanctuaryTargetVolume = clampedVol;
+    const duckFactor = sanctuaryDucked ? 0.44 : 1.0;
 
     // Warm mastering chain: dry + stereo convolution hall reverb -> gentle low-shelf -> compressor -> masterGain
     const masterGain = ctx.createGain();
     masterGain.gain.setValueAtTime(0.0001, now);
-    masterGain.gain.linearRampToValueAtTime(clampedVol * 0.42, now + 1.4);
+    masterGain.gain.linearRampToValueAtTime(clampedVol * 0.42 * duckFactor, now + 1.4);
 
     const compressor = ctx.createDynamicsCompressor();
     compressor.threshold.setValueAtTime(-16, now);
@@ -1266,25 +1313,29 @@ export function startSanctuaryAudio(volume: number): void {
     const beatSec = 60 / 66;
     const barSec = beatSec * 4;
     let barIdx = 0;
+    let nextBarTime = now + 0.06;
 
     const engine: SanctuaryEngine = {
       masterGain,
+      compressor,
+      warmthShelf,
       dryBus,
       reverbSend,
       convolver,
+      wetFilter,
       lfoOsc,
+      lfoGain,
       padFilter,
       padVoices,
       timerId: 0,
       stopped: false,
     };
 
-    const scheduleNextBar = () => {
+    const scheduleBarAt = (barStart: number) => {
       if (engine.stopped) return;
       try {
         const bar = PASTORAL_SCORE[barIdx % PASTORAL_SCORE.length];
         barIdx += 1;
-        const barStart = ctx.currentTime + 0.06;
 
         // Smoothly glide chamber strings/cello to the new bar's harmony
         bar.pad.forEach((freq, i) => {
@@ -1338,16 +1389,26 @@ export function startSanctuaryAudio(volume: number): void {
       }
     };
 
-    scheduleNextBar();
-    engine.timerId = window.setInterval(scheduleNextBar, Math.round(barSec * 1000));
+    // Drift-free Web Audio lookahead clock (avoids setInterval drift and background-tab note bursts)
+    const pumpLookahead = () => {
+      if (engine.stopped) return;
+      const curTime = ctx.currentTime;
+      if (nextBarTime < curTime - barSec) {
+        nextBarTime = curTime + 0.06;
+      }
+      while (nextBarTime < curTime + 0.45) {
+        scheduleBarAt(nextBarTime);
+        nextBarTime += barSec;
+      }
+    };
+
+    pumpLookahead();
+    engine.timerId = window.setInterval(pumpLookahead, 250);
     sanctuaryEngine = engine;
   } catch {
     // Graceful silent fallback
   }
 }
-
-let sanctuaryTargetVolume = 0.68;
-let sanctuaryDucked = false;
 
 function applySanctuaryGain(): void {
   if (!sanctuaryEngine || !sharedAudioCtx) return;
@@ -1390,27 +1451,34 @@ export function stopSanctuaryAudio(): void {
     window.setTimeout(() => {
       try {
         engine.lfoOsc.stop();
-        engine.lfoOsc.disconnect();
       } catch {
         // ignore
       }
       engine.padVoices.forEach(({ oscA, oscB, gain }) => {
         try {
           oscA.stop();
-          oscB.stop();
-          oscA.disconnect();
-          oscB.disconnect();
-          gain.disconnect();
         } catch {
           // ignore
         }
+        try {
+          oscB.stop();
+        } catch {
+          // ignore
+        }
+        disconnectNodes([oscA, oscB, gain]);
       });
-      try {
-        engine.convolver.disconnect();
-        engine.masterGain.disconnect();
-      } catch {
-        // ignore
-      }
+      disconnectNodes([
+        engine.lfoOsc,
+        engine.lfoGain,
+        engine.padFilter,
+        engine.dryBus,
+        engine.reverbSend,
+        engine.convolver,
+        engine.wetFilter,
+        engine.warmthShelf,
+        engine.compressor,
+        engine.masterGain,
+      ]);
     }, 340);
   } catch {
     // ignore

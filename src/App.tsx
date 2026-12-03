@@ -3,7 +3,7 @@ import { MotionConfig, useMotionValue } from 'motion/react';
 import { ChevronLeft, ChevronRight, Eye, EyeOff, SlidersHorizontal } from 'lucide-react';
 import { SOMATIC_PROTOCOLS } from './data/seedData';
 import { useWellbeStore } from './hooks/useWellbeStore';
-import { TILES, TileId } from './types';
+import { RulerQuadrant, TILES, TileId } from './types';
 import {
   playConfirmChime,
   playCrownClick,
@@ -38,6 +38,7 @@ const TherapistSummaryModal = lazy(() =>
 );
 
 const IDLE_CROWN = { seq: 0, delta: 0 } as const;
+const EMPTY_TAGS: string[] = [];
 const NOOP_SCROLL_REPORT = () => {};
 const NON_SCROLLABLE_TILES = new Set<TileId>([0, 1, 5, 6, 7]);
 const DESKTOP_STUDIO_BREAKPOINT = 920;
@@ -56,6 +57,7 @@ export default function App() {
     toggleScheduledRoutine,
     updateBiometrics,
     triggerStressSpike,
+    dismissNotification,
     dismissStressAlert,
     clearNotifications,
     syncNow,
@@ -521,6 +523,7 @@ export default function App() {
   const latestMood = state.moods[0];
   const todayBio = state.dailyBiometrics[state.dailyBiometrics.length - 1];
   const todaySteps = todayBio?.steps ?? 7200;
+  const unreadNotificationCount = state.notifications.filter((n) => !n.dismissed).length;
   const timeText = formatClock(now);
   const verticalOverlay: 'none' | 'notifications' | 'settings' = notificationsOpen
     ? 'notifications'
@@ -530,6 +533,68 @@ export default function App() {
   const overlayOpen = quickSettingsOpen || notificationsOpen || Boolean(activeStressAlert);
   const tileCrownDelta = verticalOverlay === 'none' ? crownDelta : IDLE_CROWN;
   const tileScrollReport = verticalOverlay === 'none' ? handleScrollReport : NOOP_SCROLL_REPORT;
+
+  const handleOpenNotificationsDirect = useCallback(() => setNotificationsOpen(true), []);
+  const handleToggleCharging = useCallback(
+    () => updateBiometrics({ isCharging: !state.liveBiometrics.isCharging }),
+    [state.liveBiometrics.isCharging, updateBiometrics]
+  );
+  const handleRulerLogMood = useCallback(
+    (q: RulerQuadrant, emo: string, tags: string[]) => {
+      playConfirmChime(state.settings.audioEnabled);
+      const saved = logMood(q, emo, tags);
+      setRecentlyLoggedMood((prev) => ({
+        id: saved.id,
+        seq: (prev?.seq ?? 0) + 1,
+      }));
+      return saved;
+    },
+    [logMood, state.settings.audioEnabled]
+  );
+  const handleLaunchProtocolDefault = useCallback(
+    (id: string) => launchProtocol(id),
+    [launchProtocol]
+  );
+  const handleOpenMoodLog = useCallback(() => handleSelectTile(3, true), [handleSelectTile]);
+  const handleJumpToEmotions = useCallback(() => handleSelectTile(1, true), [handleSelectTile]);
+  const handleConsumeExternalSubView = useCallback(() => setSomaticExternalSubView(null), []);
+  const handleChangeResetDuration = useCallback(
+    (mins: number) => updateSettings({ defaultResetMinutes: mins }),
+    [updateSettings]
+  );
+  const handleToggleAudio = useCallback(
+    () => updateSettings({ audioEnabled: !state.settings.audioEnabled }),
+    [state.settings.audioEnabled, updateSettings]
+  );
+  const handleCompleteReset = useCallback(
+    (params: Parameters<typeof logResetSession>[0]) => {
+      playConfirmChime(state.settings.audioEnabled);
+      logResetSession(params);
+    },
+    [logResetSession, state.settings.audioEnabled]
+  );
+  const handleSaveGratitude = useCallback(
+    (text: string, tag: string) => {
+      logGratitude(text, tag);
+      const saved = logMood('green', 'Grateful', [tag], text);
+      setRecentlyLoggedMood((prev) => ({
+        id: saved.id,
+        seq: (prev?.seq ?? 0) + 1,
+      }));
+    },
+    [logGratitude, logMood]
+  );
+  const handleConsumeRecentlyLogged = useCallback(() => setRecentlyLoggedMood(null), []);
+  const handleStartReset3m = useCallback(
+    (protocolId: string) => launchProtocol(protocolId, 3),
+    [launchProtocol]
+  );
+  const handleOpenTherapistSheetFromWatch = useCallback(() => setTherapistModalOpen(true), []);
+  const handleConsumeAutoStartPanic = useCallback(() => setAutoStartPanicSeq(0), []);
+  const handleAddSteps = useCallback(
+    (delta: number) => updateTodaySteps(todaySteps + delta),
+    [todaySteps, updateTodaySteps]
+  );
 
   // Compute exact viewport-fit scale so the entire watch (bezel, straps, crown & screen) never clips on narrow/short screens
   const WATCH_BASE_W = 504;
@@ -718,6 +783,7 @@ export default function App() {
                   onOpenEmotions={() => handleSelectTile(1, true)}
                   onOpenRoutines={() => handleSelectTile(2, true)}
                   onOpenTrends={() => handleSelectTile(4, false)}
+                  onDismissNotification={dismissNotification}
                   onClearAll={clearNotifications}
                   onClose={handleCloseVerticalOverlay}
                   onHaptic={triggerHaptic}
@@ -731,9 +797,7 @@ export default function App() {
                   crownDelta={quickSettingsOpen ? crownDelta : IDLE_CROWN}
                   onScrollReport={quickSettingsOpen ? handleScrollReport : NOOP_SCROLL_REPORT}
                   onUpdateSettings={updateSettings}
-                  onToggleCharging={() =>
-                    updateBiometrics({ isCharging: !state.liveBiometrics.isCharging })
-                  }
+                  onToggleCharging={handleToggleCharging}
                   onQuickExport={handleWatchExport}
                   onClose={handleCloseVerticalOverlay}
                   onHaptic={triggerHaptic}
@@ -760,14 +824,12 @@ export default function App() {
                   latestMood={latestMood}
                   biometrics={state.liveBiometrics}
                   aodEnabled={state.settings.aodEnabled}
-                  unreadCount={state.notifications.length}
+                  unreadCount={unreadNotificationCount}
                   isSyncing={isSyncing}
                   onJumpTile={handleSelectTile}
                   onLaunchPanic={launchVoicePanicAnchor}
-                  onOpenNotifications={() => setNotificationsOpen(true)}
-                  onToggleCharging={() =>
-                    updateBiometrics({ isCharging: !state.liveBiometrics.isCharging })
-                  }
+                  onOpenNotifications={handleOpenNotificationsDirect}
+                  onToggleCharging={handleToggleCharging}
                   onHaptic={triggerHaptic}
                 />
               )}
@@ -775,19 +837,11 @@ export default function App() {
               {activeTile === 1 && (
                 <RulerGridTile
                   timeText={timeText}
-                  preselectedTags={[]}
-                  onLogMood={(q, emo, tags) => {
-                    playConfirmChime(state.settings.audioEnabled);
-                    const saved = logMood(q, emo, tags);
-                    setRecentlyLoggedMood((prev) => ({
-                      id: saved.id,
-                      seq: (prev?.seq ?? 0) + 1,
-                    }));
-                    return saved;
-                  }}
+                  preselectedTags={EMPTY_TAGS}
+                  onLogMood={handleRulerLogMood}
                   onLaunchPanic={launchVoicePanicAnchor}
-                  onLaunchProtocol={(id) => launchProtocol(id)}
-                  onOpenMoodLog={() => handleSelectTile(3, true)}
+                  onLaunchProtocol={handleLaunchProtocolDefault}
+                  onOpenMoodLog={handleOpenMoodLog}
                   onSubViewChange={setHasSubView}
                   onHaptic={triggerHaptic}
                   backSignal={backSignal}
@@ -803,24 +857,12 @@ export default function App() {
                   durationMin={state.settings.defaultResetMinutes}
                   audioEnabled={state.settings.audioEnabled}
                   externalSubView={somaticExternalSubView}
-                  onConsumeExternalSubView={() => setSomaticExternalSubView(null)}
-                  onChangeDuration={(mins) => updateSettings({ defaultResetMinutes: mins })}
-                  onToggleAudio={() =>
-                    updateSettings({ audioEnabled: !state.settings.audioEnabled })
-                  }
+                  onConsumeExternalSubView={handleConsumeExternalSubView}
+                  onChangeDuration={handleChangeResetDuration}
+                  onToggleAudio={handleToggleAudio}
                   onLaunchPanic={launchVoicePanicAnchor}
-                  onCompleteReset={(params) => {
-                    playConfirmChime(state.settings.audioEnabled);
-                    logResetSession(params);
-                  }}
-                  onSaveGratitude={(text, tag) => {
-                    logGratitude(text, tag);
-                    const saved = logMood('green', 'Grateful', [tag], text);
-                    setRecentlyLoggedMood((prev) => ({
-                      id: saved.id,
-                      seq: (prev?.seq ?? 0) + 1,
-                    }));
-                  }}
+                  onCompleteReset={handleCompleteReset}
+                  onSaveGratitude={handleSaveGratitude}
                   onAddRoutine={addScheduledRoutine}
                   onToggleRoutine={toggleScheduledRoutine}
                   onSubViewChange={setHasSubView}
@@ -839,7 +881,7 @@ export default function App() {
                   onToggleTag={toggleTagOnMood}
                   onDeleteMood={deleteMood}
                   onDeleteGratitude={deleteGratitude}
-                  onJumpToEmotions={() => handleSelectTile(1, true)}
+                  onJumpToEmotions={handleJumpToEmotions}
                   onSyncNow={handleSyncWatch}
                   isSyncing={isSyncing}
                   onSubViewChange={setHasSubView}
@@ -848,7 +890,7 @@ export default function App() {
                   onHaptic={triggerHaptic}
                   backSignal={backSignal}
                   recentlyLoggedMood={recentlyLoggedMood}
-                  onConsumeRecentlyLogged={() => setRecentlyLoggedMood(null)}
+                  onConsumeRecentlyLogged={handleConsumeRecentlyLogged}
                 />
               )}
 
@@ -858,8 +900,8 @@ export default function App() {
                   state={state}
                   rangeDays={trendsRange}
                   onChangeRange={setTrendsRange}
-                  onStartReset={(protocolId) => launchProtocol(protocolId, 3)}
-                  onOpenFullTherapistSheet={() => setTherapistModalOpen(true)}
+                  onStartReset={handleStartReset3m}
+                  onOpenFullTherapistSheet={handleOpenTherapistSheetFromWatch}
                   isSyncing={isSyncing}
                   onSubViewChange={setHasSubView}
                   crownDelta={tileCrownDelta}
@@ -875,14 +917,9 @@ export default function App() {
                   biometrics={state.liveBiometrics}
                   audioEnabled={state.settings.audioEnabled}
                   autoStartSeq={autoStartPanicSeq}
-                  onConsumeAutoStart={() => setAutoStartPanicSeq(0)}
-                  onToggleAudio={() =>
-                    updateSettings({ audioEnabled: !state.settings.audioEnabled })
-                  }
-                  onCompleteReset={(params) => {
-                    playConfirmChime(state.settings.audioEnabled);
-                    logResetSession(params);
-                  }}
+                  onConsumeAutoStart={handleConsumeAutoStartPanic}
+                  onToggleAudio={handleToggleAudio}
+                  onCompleteReset={handleCompleteReset}
                   onPanicStateChange={setPanicActive}
                   onSubViewChange={setHasSubView}
                   onHaptic={triggerHaptic}
@@ -896,7 +933,7 @@ export default function App() {
                   steps={todaySteps}
                   goal={10000}
                   dailyBiometrics={state.dailyBiometrics}
-                  onAddSteps={(delta) => updateTodaySteps(todaySteps + delta)}
+                  onAddSteps={handleAddSteps}
                   onHaptic={triggerHaptic}
                 />
               )}

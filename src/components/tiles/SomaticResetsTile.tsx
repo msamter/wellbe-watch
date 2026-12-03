@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
 import {
   Activity,
   ArrowLeft,
@@ -213,13 +214,15 @@ export const SomaticResetsTile: React.FC<SomaticResetsTileProps> = ({
     }
   }, [subView, onSubViewChange]);
 
+  const subViewTypeRef = useRef(subView.type);
+  subViewTypeRef.current = subView.type;
+
   useEffect(() => {
-    if (backSignal > 0 && subView.type !== 'home') {
+    if (backSignal > 0 && subViewTypeRef.current !== 'home') {
       stopSpeech();
       stopSanctuaryAudio();
       setSubView({ type: 'home' });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backSignal]);
 
   const activeEmotion = latestMood?.emotion || 'Tired';
@@ -707,7 +710,7 @@ const GratitudeCaptureView: React.FC<GratitudeCaptureViewProps> = ({
           </div>
 
           {/* Soothing Sanctuary Ambient Audio Bar */}
-          <SanctuaryAudioBar autoPlay={audioEnabled} onHaptic={onHaptic} />
+          <SanctuaryAudioBar autoPlay={audioEnabled} audioEnabled={audioEnabled} onHaptic={onHaptic} />
 
           {/* Companion Prompt Copy */}
           <p className="px-0.5 text-[10px] leading-snug text-[#D1D6D4]">
@@ -1018,6 +1021,19 @@ interface ActiveResetPlayerProps {
   onHaptic: (color?: string) => void;
 }
 
+function computeResetOrbScale(
+  phase: SomaticProtocol['phases'][number],
+  phaseElapsedSec: number,
+  interactiveTapAdvance?: boolean
+): number {
+  if (interactiveTapAdvance) return phase.targetScale;
+  const phaseRatio = Math.min(1, phaseElapsedSec / Math.max(0.5, phase.durationSec));
+  if (phase.type === 'inhale') return 0.74 + phaseRatio * 0.26;
+  if (phase.type === 'inhale2') return 0.9 + phaseRatio * 0.1;
+  if (phase.type === 'exhale') return 1.0 - phaseRatio * 0.26;
+  return phase.targetScale >= 0.8 ? 1.0 : 0.78;
+}
+
 const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
   protocol,
   titleOverride,
@@ -1030,18 +1046,28 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
   onExit,
   onHaptic,
 }) => {
+  const prefersReducedMotion = useReducedMotion();
+  const [sessionStartHr] = useState(startHr);
+  const [sessionStartHrv] = useState(startHrv);
   const [totalSeconds, setTotalSeconds] = useState(initialMinutes * 60);
-  const [elapsedSec, setElapsedSec] = useState(0);
+  const [elapsedWholeSec, setElapsedWholeSec] = useState(0);
   const [running, setRunning] = useState(true);
   const [phaseIdx, setPhaseIdx] = useState(0);
   const [cycleCount, setCycleCount] = useState(0);
-  const [phaseElapsed, setPhaseElapsed] = useState(0);
+  const [phaseCountdown, setPhaseCountdown] = useState(() =>
+    Math.max(1, Math.ceil(protocol.phases[0].durationSec))
+  );
   const [completed, setCompleted] = useState(false);
 
+  const orbRef = useRef<HTMLDivElement | null>(null);
   const lastPhaseRef = useRef(-1);
   const elapsedRef = useRef(0);
   const phaseElapsedRef = useRef(0);
   const phaseIdxRef = useRef(0);
+  const totalSecondsRef = useRef(totalSeconds);
+  totalSecondsRef.current = totalSeconds;
+  const audioEnabledRef = useRef(audioEnabled);
+  audioEnabledRef.current = audioEnabled;
   const currentPhase = protocol.phases[phaseIdx % protocol.phases.length];
 
   // Clean up voice speech on unmount, pause, mute, or completion
@@ -1095,68 +1121,77 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
     currentPhase.durationSec,
   ]);
 
+  // 60fps rAF DOM orb interpolation + 1Hz integer React state updates (no interval thrashing on mute/+1m)
   useEffect(() => {
     if (!running || completed) return;
-    const id = window.setInterval(() => {
-      const nextElapsed = elapsedRef.current + 0.2;
-      if (nextElapsed >= totalSeconds) {
-        elapsedRef.current = totalSeconds;
-        setElapsedSec(totalSeconds);
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const frame = (nowTs: number) => {
+      const dtSec = Math.min(0.25, Math.max(0, (nowTs - lastTs) / 1000));
+      lastTs = nowTs;
+
+      const targetTotal = totalSecondsRef.current;
+      const nextElapsed = elapsedRef.current + dtSec;
+      if (nextElapsed >= targetTotal) {
+        elapsedRef.current = targetTotal;
+        setElapsedWholeSec(targetTotal);
         setCompleted(true);
-        playConfirmChime(audioEnabled);
+        playConfirmChime(audioEnabledRef.current);
         return;
       }
-      elapsedRef.current = nextElapsed;
-      setElapsedSec(nextElapsed);
 
+      elapsedRef.current = nextElapsed;
+      const nextWholeSec = Math.floor(nextElapsed);
+      setElapsedWholeSec((prev) => (prev === nextWholeSec ? prev : nextWholeSec));
+
+      let activePhase = protocol.phases[phaseIdxRef.current % protocol.phases.length];
       if (!protocol.interactiveTapAdvance) {
-        const activePhase = protocol.phases[phaseIdxRef.current % protocol.phases.length];
-        const nextPhaseElapsed = phaseElapsedRef.current + 0.2;
+        const nextPhaseElapsed = phaseElapsedRef.current + dtSec;
         if (nextPhaseElapsed >= activePhase.durationSec) {
           const nextIdx = (phaseIdxRef.current + 1) % protocol.phases.length;
           phaseIdxRef.current = nextIdx;
           phaseElapsedRef.current = 0;
+          activePhase = protocol.phases[nextIdx];
           setPhaseIdx(nextIdx);
-          setPhaseElapsed(0);
           if (nextIdx === 0) {
             setCycleCount((c) => c + 1);
           }
         } else {
           phaseElapsedRef.current = nextPhaseElapsed;
-          setPhaseElapsed(nextPhaseElapsed);
         }
       }
-    }, 200);
-    return () => window.clearInterval(id);
-  }, [
-    running,
-    completed,
-    totalSeconds,
-    protocol.interactiveTapAdvance,
-    protocol.phases,
-    audioEnabled,
-  ]);
 
-  const progress = Math.min(1, elapsedSec / Math.max(1, totalSeconds));
-  const remaining = Math.max(0, Math.ceil(totalSeconds - elapsedSec));
+      const nextCountdown = Math.max(1, Math.ceil(activePhase.durationSec - phaseElapsedRef.current));
+      setPhaseCountdown((prev) => (prev === nextCountdown ? prev : nextCountdown));
+
+      if (orbRef.current) {
+        const scale = prefersReducedMotion
+          ? 1
+          : computeResetOrbScale(activePhase, phaseElapsedRef.current, protocol.interactiveTapAdvance);
+        orbRef.current.style.transform = `scale(${scale.toFixed(4)})`;
+      }
+
+      rafId = window.requestAnimationFrame(frame);
+    };
+
+    rafId = window.requestAnimationFrame(frame);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [running, completed, protocol.interactiveTapAdvance, protocol.phases, prefersReducedMotion]);
+
+  const progress = Math.min(1, elapsedWholeSec / Math.max(1, totalSeconds));
+  const remaining = Math.max(0, totalSeconds - elapsedWholeSec);
   const remMin = Math.floor(remaining / 60);
   const remSec = remaining % 60;
-  const phaseCountdown = Math.max(1, Math.ceil(currentPhase.durationSec - phaseElapsed));
 
   const hrDrop = Math.round(
-    progress * Math.min(8, Math.max(3, Math.round((startHr - 56) * 0.25) + 3))
+    progress * Math.min(8, Math.max(3, Math.round((sessionStartHr - 56) * 0.25) + 3))
   );
-  const liveHr = Math.max(54, startHr - hrDrop);
-  const liveHrv = Math.min(95, startHrv + Math.round(progress * 6));
-
-  const orbScale = useMemo(() => {
-    if (protocol.interactiveTapAdvance) return currentPhase.targetScale;
-    const phaseRatio = Math.min(1, phaseElapsed / Math.max(0.5, currentPhase.durationSec));
-    if (currentPhase.type === 'inhale') return 0.74 + phaseRatio * 0.26;
-    if (currentPhase.type === 'inhale2') return 0.9 + phaseRatio * 0.1;
-    if (currentPhase.type === 'exhale') return 1.0 - phaseRatio * 0.26;
-    return currentPhase.targetScale >= 0.8 ? 1.0 : 0.78;
-  }, [currentPhase, phaseElapsed, protocol.interactiveTapAdvance]);
+  const liveHr = Math.max(54, sessionStartHr - hrDrop);
+  const liveHrv = Math.min(95, sessionStartHrv + Math.round(progress * 6));
+  const initialOrbScale = prefersReducedMotion
+    ? 1
+    : computeResetOrbScale(currentPhase, phaseElapsedRef.current, protocol.interactiveTapAdvance);
 
   if (completed) {
     return (
@@ -1171,7 +1206,7 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
           {titleOverride || protocol.name}
         </h3>
         <p className="mt-1 font-mono text-[11.5px] text-[#D1D6D4] tabular-nums">
-          {`HR ${startHr} → ${liveHr} bpm · HRV ${liveHrv}ms`}
+          {`HR ${sessionStartHr} → ${liveHr} bpm · HRV ${liveHrv}ms`}
         </p>
 
         <p className="mt-4 text-[11px] font-medium text-[#9CA3A0]">How does your body feel?</p>
@@ -1252,8 +1287,12 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
             const nextIdx = (phaseIdxRef.current + 1) % protocol.phases.length;
             phaseIdxRef.current = nextIdx;
             phaseElapsedRef.current = 0;
+            const nextPhase = protocol.phases[nextIdx];
             setPhaseIdx(nextIdx);
-            setPhaseElapsed(0);
+            setPhaseCountdown(Math.max(1, Math.ceil(nextPhase.durationSec)));
+            if (orbRef.current) {
+              orbRef.current.style.transform = `scale(${prefersReducedMotion ? 1 : nextPhase.targetScale})`;
+            }
           } else {
             onHaptic();
             setRunning((r) => !r);
@@ -1269,11 +1308,12 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
         className="relative z-10 flex h-[144px] w-[144px] items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/75 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0D100F]"
       >
         <div
-          className="absolute inset-0 rounded-full border transition-transform duration-200 ease-linear"
+          ref={orbRef}
+          className="absolute inset-0 rounded-full border will-change-transform"
           style={{
             borderColor: protocol.accent,
             background: `radial-gradient(circle, ${protocol.accent}24 0%, ${protocol.accent}06 72%)`,
-            transform: `scale(${orbScale})`,
+            transform: `scale(${initialOrbScale.toFixed(4)})`,
           }}
         />
         <div className="relative z-10 flex flex-col items-center px-3">
@@ -1301,7 +1341,7 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
 
       {/* Compact Sanctuary Ambient Audio Strip */}
       <div className="relative z-10 w-full max-w-[254px]">
-        <SanctuaryAudioBar autoPlay={false} compact onHaptic={onHaptic} />
+        <SanctuaryAudioBar autoPlay={false} audioEnabled={audioEnabled} compact onHaptic={onHaptic} />
       </div>
 
       {/* Bottom Live Biofeedback & Controls */}

@@ -38,7 +38,6 @@ import {
 interface RulerGridTileProps {
   timeText: string;
   preselectedTags: string[];
-  latestEmotion?: string;
   onLogMood: (quadrant: RulerQuadrant, emotion: string, tags: string[]) => MoodEntry;
   onLaunchPanic: () => void;
   onLaunchProtocol: (protocolId: string) => void;
@@ -127,10 +126,9 @@ const RULER_EMOTIONS_LAYOUT = RULER_EMOTIONS_16.map((item) => {
   };
 });
 
-export const RulerGridTile: React.FC<RulerGridTileProps> = ({
+export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
   timeText,
   preselectedTags,
-  latestEmotion,
   onLogMood,
   onLaunchPanic,
   onLaunchProtocol,
@@ -421,4 +419,4 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = ({
       })}
     </div>
   );
-};
+});

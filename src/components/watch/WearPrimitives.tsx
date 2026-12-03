@@ -191,25 +191,50 @@ export const WearScrollColumn: React.FC<WearScrollColumnProps> = ({
 
   // Two-pass batched ScalingLazyColumn polar falloff: collects all DOM geometry reads first,
   // then applies GPU transform & opacity writes together to eliminate forced synchronous layout thrashing.
-  // Tall containers (>62% viewport height) are never scaled so transform-origin can never displace content.
+  // Transparent tall stack wrappers (e.g. AnimatePresence motion.div or Settings list groups) are unwrapped
+  // so individual cards receive polar tapering without mutating wrapper transforms/opacities.
   const applyPolarFalloff = () => {
     const scrollEl = scrollRef.current;
     const contentEl = contentRef.current;
     if (!scrollEl || !contentEl) return;
 
     const stack = contentEl.firstElementChild;
-    const items = stack ? Array.from(stack.children) : Array.from(contentEl.children);
-    if (items.length === 0) return;
+    const roots = stack ? Array.from(stack.children) : Array.from(contentEl.children);
+    if (roots.length === 0) return;
 
     const containerRect = scrollEl.getBoundingClientRect();
     const midY = containerRect.top + containerRect.height * 0.5;
     const halfH = Math.max(1, containerRect.height * 0.5);
     const maxScalableHeight = containerRect.height * 0.62;
 
+    const isTransparentStackWrapper = (node: HTMLElement): boolean => {
+      if (node.tagName !== 'DIV' || node.children.length < 2) return false;
+      const cs = window.getComputedStyle(node);
+      const isTransparentBg = cs.backgroundColor === 'rgba(0, 0, 0, 0)' || cs.backgroundColor === 'transparent';
+      const hasNoBorder = cs.borderTopWidth === '0px' && cs.borderBottomWidth === '0px';
+      const isVerticalFlow =
+        cs.display === 'block' || (cs.display === 'flex' && cs.flexDirection === 'column');
+      return isTransparentBg && hasNoBorder && isVerticalFlow;
+    };
+
+    const items: HTMLElement[] = [];
+    const collectItems = (elements: Element[], depth: number) => {
+      for (let i = 0; i < elements.length; i++) {
+        const node = elements[i] as HTMLElement;
+        if (depth < 3 && node.offsetHeight > maxScalableHeight && isTransparentStackWrapper(node)) {
+          collectItems(Array.from(node.children), depth + 1);
+        } else {
+          items.push(node);
+        }
+      }
+    };
+    collectItems(roots, 0);
+    if (items.length === 0) return;
+
     // Pass 1: Read geometry only
     const stylesToApply: Array<{ node: HTMLElement; transform: string; opacity: string }> = [];
     for (let i = 0; i < items.length; i++) {
-      const node = items[i] as HTMLElement;
+      const node = items[i];
       if (node.offsetHeight > maxScalableHeight) {
         stylesToApply.push({ node, transform: '', opacity: '' });
         continue;
@@ -275,7 +300,7 @@ export const WearScrollColumn: React.FC<WearScrollColumnProps> = ({
     return () => window.cancelAnimationFrame(id);
   }, [resetScrollKey]);
 
-  // Measure overflow & apply initial polar falloff on mount & when content dimensions or direct children change
+  // Measure overflow & apply initial polar falloff on mount & when content dimensions or subtree children change
   useEffect(() => {
     measureAndReport(true);
     applyPolarFalloff();
@@ -303,10 +328,7 @@ export const WearScrollColumn: React.FC<WearScrollColumnProps> = ({
           })
         : null;
     if (mutationObserver) {
-      mutationObserver.observe(contentEl, { childList: true });
-      if (contentEl.firstElementChild) {
-        mutationObserver.observe(contentEl.firstElementChild, { childList: true });
-      }
+      mutationObserver.observe(contentEl, { childList: true, subtree: true });
     }
 
     return () => {

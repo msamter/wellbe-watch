@@ -183,9 +183,11 @@ export interface AppSettings {
   hapticsEnabled: boolean;
   dndStressAlerts: boolean;
   caseFinish: WatchCaseFinish;
-  rulerZoomMode: boolean;
   defaultResetMinutes: number;
   anchorVoice: AnchorVoicePreset;
+  brightnessPct: number;
+  wifiEnabled: boolean;
+  btConnected: boolean;
 }
 
 export interface StressAlertItem {
@@ -262,17 +264,6 @@ export interface SomaticProtocol {
   recommendedFor: RulerQuadrant[];
   phases: ProtocolPhase[];
   interactiveTapAdvance?: boolean;
-}
-
-export interface CoachReflection {
-  id: string;
-  title: string;
-  body: string;
-  signalLabel: string;
-  accent: string;
-  actionLabel: string;
-  actionType: 'panic' | 'reset' | 'gratitude' | 'grid' | 'trends';
-  protocolId?: string;
 }
 
 export interface AffectiveBucketStat {

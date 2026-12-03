@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
 import {
   Check,
   Heart,
@@ -59,6 +60,7 @@ const PANIC_PHASES = [
   { label: 'HOLD', seconds: 4, type: 'hold' as const },
   { label: 'EXHALE', seconds: 6, type: 'exhale' as const },
 ];
+const CYCLE_MS = 14_000;
 
 const WAVE_BARS = [
   { height: 14, delayMs: 0 },
@@ -68,6 +70,12 @@ const WAVE_BARS = [
   { height: 16, delayMs: 210 },
 ];
 const WAVE_BARS_REVERSED = [...WAVE_BARS].reverse();
+
+function computePanicRingScale(cycleMs: number): number {
+  if (cycleMs < 4000) return 0.76 + (cycleMs / 4000) * 0.24;
+  if (cycleMs < 8000) return 1.0;
+  return 1.0 - ((cycleMs - 8000) / 6000) * 0.24;
+}
 
 export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
   timeText,
@@ -82,55 +90,77 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
   onHaptic,
   backSignal = 0,
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const [sessionActive, setSessionActive] = useState(false);
   const [stageIdx, setStageIdx] = useState(0);
-  const [totalTicks, setTotalTicks] = useState(0); // 10 ticks/sec; 140 ticks = 1 full 4-4-6 cycle
+  const [elapsedSec, setElapsedSec] = useState(0);
   const [paused, setPaused] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [startHr, setStartHr] = useState(biometrics.hr);
   const [completionBanner, setCompletionBanner] = useState<string | null>(null);
 
+  const ringRef = useRef<HTMLDivElement | null>(null);
+  const elapsedMsRef = useRef(0);
   const prevCycleRef = useRef(0);
   const prevPhaseRef = useRef(-1);
+  const sessionRunIdRef = useRef(0);
+  const spokenStageKeyRef = useRef<string | null>(null);
   const bannerTimerRef = useRef<number | null>(null);
+  const biometricsHrRef = useRef(biometrics.hr);
+  biometricsHrRef.current = biometrics.hr;
+  const sessionActiveRef = useRef(sessionActive);
+  sessionActiveRef.current = sessionActive;
+  const onConsumeAutoStartRef = useRef(onConsumeAutoStart);
+  onConsumeAutoStartRef.current = onConsumeAutoStart;
+  const onPanicStateChangeRef = useRef(onPanicStateChange);
+  onPanicStateChangeRef.current = onPanicStateChange;
 
-  const startSession = (initialStage = 0) => {
+  const startSession = useCallback((initialStage = 0) => {
     primeVoiceAudio();
-    setCompletionBanner(null);
-    setStageIdx(initialStage);
-    setTotalTicks(0);
-    setPaused(false);
-    setVoiceError(null);
-    setStartHr(biometrics.hr);
+    sessionRunIdRef.current += 1;
+    spokenStageKeyRef.current = null;
+    elapsedMsRef.current = 0;
     prevCycleRef.current = 0;
     prevPhaseRef.current = -1;
+    setCompletionBanner(null);
+    setStageIdx(initialStage);
+    setElapsedSec(0);
+    setPaused(false);
+    setVoiceError(null);
+    setStartHr(biometricsHrRef.current);
     setSessionActive(true);
-  };
+  }, []);
 
-  const jumpToStage = (nextIdx: number) => {
-    const cycleStart = Math.floor(totalTicks / 140) * 140;
-    prevCycleRef.current = Math.floor(cycleStart / 140);
+  const jumpToStage = useCallback((nextIdx: number) => {
+    const cycleIndex = Math.floor(elapsedMsRef.current / CYCLE_MS);
+    const cycleStartMs = cycleIndex * CYCLE_MS;
+    elapsedMsRef.current = cycleStartMs;
+    prevCycleRef.current = cycleIndex;
     prevPhaseRef.current = -1;
+    spokenStageKeyRef.current = null;
     setStageIdx(nextIdx);
-    setTotalTicks(cycleStart);
-  };
+    setElapsedSec(Math.floor(cycleStartMs / 1000));
+    if (ringRef.current) {
+      ringRef.current.style.transform = `scale(${prefersReducedMotion ? 1 : 0.76})`;
+    }
+  }, [prefersReducedMotion]);
 
-  const stopSessionToStandby = () => {
+  const stopSessionToStandby = useCallback(() => {
     stopSpeech();
     stopSanctuaryAudio();
+    spokenStageKeyRef.current = null;
     setSessionActive(false);
     setPaused(false);
     setVoiceError(null);
-  };
+  }, []);
 
   // Auto-start immediately when launched from 2 o'clock button, Watch Face Anchor, Stress Alert, Notifications, Red Emotion, or Routines
   useEffect(() => {
     if (autoStartSeq > 0) {
       startSession();
-      onConsumeAutoStart();
+      onConsumeAutoStartRef.current();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoStartSeq]);
+  }, [autoStartSeq, startSession]);
 
   // Keep WatchChassis & App synced on active panic lock state
   useEffect(() => {
@@ -140,11 +170,10 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
 
   // Handle Escape / left-edge back gesture while active
   useEffect(() => {
-    if (backSignal > 0 && sessionActive) {
+    if (backSignal > 0 && sessionActiveRef.current) {
       stopSessionToStandby();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [backSignal]);
+  }, [backSignal, stopSessionToStandby]);
 
   // Clean up audio & timers on unmount
   useEffect(() => {
@@ -152,9 +181,8 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
       if (bannerTimerRef.current) window.clearTimeout(bannerTimerRef.current);
       stopSpeech();
       stopSanctuaryAudio();
-      onPanicStateChange(false);
+      onPanicStateChangeRef.current(false);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Prefetch all grounding voice cues when entering screen or enabling voice
@@ -169,20 +197,22 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
     );
   }, [audioEnabled]);
 
-  const cycleTick = totalTicks % 140;
-  const phaseIdx = cycleTick < 40 ? 0 : cycleTick < 80 ? 1 : 2;
+  const cycleSec = elapsedSec % 14;
+  const phaseIdx = cycleSec < 4 ? 0 : cycleSec < 8 ? 1 : 2;
   const currentPhase = PANIC_PHASES[phaseIdx];
-  const phaseLocalTick =
-    phaseIdx === 0 ? cycleTick : phaseIdx === 1 ? cycleTick - 40 : cycleTick - 80;
-  const totalPhaseTicks = currentPhase.seconds * 10;
-  const countdown = Math.max(1, Math.ceil((totalPhaseTicks - phaseLocalTick) / 10));
+  const phaseLocalSec =
+    phaseIdx === 0 ? cycleSec : phaseIdx === 1 ? cycleSec - 4 : cycleSec - 8;
+  const countdown = Math.max(1, currentPhase.seconds - phaseLocalSec);
   const stage = VOICE_PANIC_ANCHOR_STAGES[stageIdx];
 
-  // Speak calm grounding cue on stage change or resume while active
+  // Speak calm grounding cue once per stage (without replaying on Pause -> Resume)
   useEffect(() => {
-    if (!sessionActive || paused) return;
-    playPanicAnchorBell(audioEnabled);
-    speakCalmAnchor(stage.spokenText, audioEnabled, setVoiceError);
+    if (!sessionActive || paused || !audioEnabled) return;
+    const key = `${sessionRunIdRef.current}:${stageIdx}`;
+    if (spokenStageKeyRef.current === key) return;
+    spokenStageKeyRef.current = key;
+    playPanicAnchorBell(true);
+    speakCalmAnchor(stage.spokenText, true, setVoiceError);
   }, [sessionActive, stageIdx, audioEnabled, paused, stage.spokenText]);
 
   // Soft breath chime on each 4-4-6 phase transition
@@ -194,27 +224,40 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
     }
   }, [sessionActive, phaseIdx, paused, audioEnabled, currentPhase.type]);
 
-  // Advance grounding cue smoothly after each full 14s breath cycle
-  useEffect(() => {
-    if (!sessionActive) return;
-    const cycleCount = Math.floor(totalTicks / 140);
-    if (cycleCount > prevCycleRef.current) {
-      prevCycleRef.current = cycleCount;
-      setStageIdx((s) => (s + 1) % VOICE_PANIC_ANCHOR_STAGES.length);
-    }
-  }, [sessionActive, totalTicks]);
-
-  // 100ms master breathing clock
+  // 60fps rAF DOM scaling for breathing ring + 1Hz React state updates (90% fewer renders)
   useEffect(() => {
     if (!sessionActive || paused) return;
-    const id = window.setInterval(() => {
-      setTotalTicks((t) => t + 1);
-    }, 100);
-    return () => window.clearInterval(id);
-  }, [sessionActive, paused]);
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const frame = (nowTs: number) => {
+      const dt = Math.min(250, Math.max(0, nowTs - lastTs));
+      lastTs = nowTs;
+      elapsedMsRef.current += dt;
+
+      const cycleMs = elapsedMsRef.current % CYCLE_MS;
+      if (ringRef.current) {
+        const scale = prefersReducedMotion ? 1 : computePanicRingScale(cycleMs);
+        ringRef.current.style.transform = `scale(${scale.toFixed(4)})`;
+      }
+
+      const nextSec = Math.floor(elapsedMsRef.current / 1000);
+      setElapsedSec((prev) => (prev === nextSec ? prev : nextSec));
+
+      const cycleCount = Math.floor(elapsedMsRef.current / CYCLE_MS);
+      if (cycleCount > prevCycleRef.current) {
+        prevCycleRef.current = cycleCount;
+        setStageIdx((s) => (s + 1) % VOICE_PANIC_ANCHOR_STAGES.length);
+      }
+
+      rafId = window.requestAnimationFrame(frame);
+    };
+
+    rafId = window.requestAnimationFrame(frame);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [sessionActive, paused, prefersReducedMotion]);
 
   // Gentle simulated parasympathetic HR settling during active panic de-escalation
-  const elapsedSec = Math.floor(totalTicks / 10);
   const simulatedDrop = Math.min(11, Math.floor(elapsedSec / 6));
   const liveSettlingHr = Math.max(58, startHr - simulatedDrop);
   const hrDelta = startHr - liveSettlingHr;
@@ -382,21 +425,19 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
   /* ============================================================================
    * ACTIVE VOICE PANIC ANCHOR SANCTUARY (Full Dedicated Watch Screen)
    * ==========================================================================*/
-  const phaseProgress = Math.min(1, phaseLocalTick / Math.max(1, totalPhaseTicks));
-  const ringScale =
-    currentPhase.type === 'inhale'
-      ? 0.76 + phaseProgress * 0.24
-      : currentPhase.type === 'hold'
-      ? 1.0
-      : 1.0 - phaseProgress * 0.24;
-
-  const overallCycleProgress = cycleTick / 140;
+  const overallCycleProgress = cycleSec / 14;
   const waveActive = audioEnabled && !paused;
+  const initialRingScale = prefersReducedMotion
+    ? 1
+    : computePanicRingScale(elapsedMsRef.current % CYCLE_MS);
 
   return (
     <div className="animate-radial-reveal relative flex h-full w-full flex-col items-center justify-between bg-[#0D100F] px-10 pb-9 pt-8 text-center">
       {/* Perimeter Panic Beacon Pulse Ring */}
-      <div className="animate-panic-beacon pointer-events-none absolute inset-[10px] rounded-full border border-[#63D4A3]/25" />
+      <div
+        aria-hidden="true"
+        className="animate-panic-beacon pointer-events-none absolute inset-[10px] rounded-full border border-[#63D4A3]/25"
+      />
 
       {/* Outer Bezel 14s Breathing Cycle Progress Arc */}
       <CurvedEdgeArc
@@ -440,7 +481,11 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
             onClick={() => {
               primeVoiceAudio();
               onHaptic();
-              if (audioEnabled) stopSpeech();
+              if (audioEnabled) {
+                stopSpeech();
+              } else {
+                spokenStageKeyRef.current = null;
+              }
               onToggleAudio();
             }}
           />
@@ -483,9 +528,10 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
         {/* Expanding/Contracting Mint Breathing Ring (4s in · 4s hold · 6s slow exhale) */}
         <div className="relative flex h-[116px] w-[116px] items-center justify-center">
           <div
-            className="absolute inset-0 rounded-full border border-[#63D4A3] transition-transform duration-150 ease-linear"
+            ref={ringRef}
+            className="absolute inset-0 rounded-full border border-[#63D4A3] will-change-transform"
             style={{
-              transform: `scale(${ringScale})`,
+              transform: `scale(${initialRingScale.toFixed(4)})`,
               background:
                 'radial-gradient(circle, rgba(99,212,163,0.16) 0%, rgba(99,212,163,0.05) 68%, rgba(99,212,163,0.02) 100%)',
               boxShadow: '0 0 24px rgba(99,212,163,0.16)',
@@ -555,7 +601,7 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
 
       {/* Soothing Sanctuary Ambient Audio Mini-Bar */}
       <div className="relative z-10 w-full max-w-[254px]">
-        <SanctuaryAudioBar autoPlay={audioEnabled} compact onHaptic={onHaptic} />
+        <SanctuaryAudioBar autoPlay={audioEnabled} audioEnabled={audioEnabled} compact onHaptic={onHaptic} />
       </div>
 
       {/* Circular-Safe Bottom Controls: Pause | Next Cue + Centered Mint "I Feel Steadier" Pill */}

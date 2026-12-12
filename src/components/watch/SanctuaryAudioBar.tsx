@@ -88,7 +88,7 @@ export const SanctuaryAudioBar: React.FC<SanctuaryAudioBarProps> = ({
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
-        <Volume2 className="h-3 w-3 text-[#63D4A3]" />
+        <Volume2 aria-hidden="true" className="h-3 w-3 text-[#63D4A3]" />
         <input
           type="range"
           min={0}
@@ -97,7 +97,8 @@ export const SanctuaryAudioBar: React.FC<SanctuaryAudioBarProps> = ({
           value={volume}
           onChange={(e) => setVolume(Number(e.target.value))}
           aria-label="Sanctuary audio volume"
-          className="h-1 w-11 cursor-pointer accent-[#63D4A3]"
+          aria-valuetext={`${Math.round(volume * 100)} percent`}
+          className={`studio-slider cursor-pointer py-2 ${compact ? 'w-12' : 'w-14'}`}
         />
       </div>
     </div>

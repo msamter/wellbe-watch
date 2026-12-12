@@ -590,7 +590,7 @@ export const SomaticResetsTile: React.FC<SomaticResetsTileProps> = ({
                     onHaptic(proto.accent);
                     setSubView({ type: 'player', protocol: proto, durationMin });
                   }}
-                  className="wear-press flex min-h-[52px] w-full items-center justify-between rounded-[20px] border border-[#2B312F] bg-[#181C1B] px-3.5 py-2 text-left transition-colors hover:bg-[#202523] active:scale-[0.93]"
+                  className="wear-press flex min-h-[52px] w-full items-center justify-between rounded-[20px] border border-[#2B312F] bg-[#181C1B] px-3.5 py-2 text-left transition-colors hover:bg-[#202523] active:scale-[0.93] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/75"
                 >
                   <div className="min-w-0 pr-2">
                     <p className="truncate text-[12.5px] font-semibold text-[#F4F6F5]">
@@ -720,11 +720,14 @@ const GratitudeCaptureView: React.FC<GratitudeCaptureViewProps> = ({
 
           {/* Dark Textarea matching video */}
           <textarea
+            id="gratitude-note-input"
+            aria-label="Gratitude note"
+            data-no-swipe
             rows={3}
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="Today I'm grateful for..."
-            className="w-full resize-none rounded-[16px] border border-[#2E3532] bg-[#0F1211] p-2.5 text-[11.5px] leading-snug text-[#F4F6F5] placeholder-[#7B8480] focus:border-[#63D4A3] focus:outline-none"
+            className="w-full resize-none rounded-[16px] border border-[#2E3532] bg-[#0F1211] p-2.5 text-[11.5px] leading-snug text-[#F4F6F5] placeholder-[#7B8480] focus:border-[#63D4A3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/65"
           />
 
           {/* Watch-Friendly Voice Dictation + Quick Anchor Chips */}
@@ -839,12 +842,19 @@ const NewRoutineView: React.FC<NewRoutineViewProps> = ({
 
           {/* Name Input + Presets */}
           <div className="rounded-[18px] border border-[#2B312F] bg-[#181C1B] p-2.5">
-            <p className="text-[9.5px] font-semibold text-[#9CA3A0]">Routine Name</p>
+            <label
+              htmlFor="new-routine-name-input"
+              className="block text-[9.5px] font-semibold text-[#9CA3A0]"
+            >
+              Routine Name
+            </label>
             <input
+              id="new-routine-name-input"
+              data-no-swipe
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="mt-1 w-full rounded-[10px] border border-[#2E3532] bg-[#121514] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#F4F6F5] focus:border-[#63D4A3] focus:outline-none"
+              className="mt-1 w-full rounded-[10px] border border-[#2E3532] bg-[#121514] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#F4F6F5] focus:border-[#63D4A3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/65"
             />
             <div className="mt-1.5 flex flex-wrap gap-1">
               {ROUTINE_PRESET_NAMES.map((preset) => (
@@ -1318,6 +1328,8 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
         />
         <div className="relative z-10 flex flex-col items-center px-3">
           <span
+            aria-live="polite"
+            aria-atomic="true"
             className="text-[10px] font-semibold uppercase tracking-[0.14em]"
             style={{ color: protocol.accent }}
           >
@@ -1328,7 +1340,11 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
               {phaseCountdown}
             </span>
           )}
-          <span className="mt-1 text-[10px] text-[#D1D6D4] leading-tight">
+          <span
+            aria-live="polite"
+            aria-atomic="true"
+            className="mt-1 text-[10px] text-[#D1D6D4] leading-tight"
+          >
             {currentPhase.cue}
           </span>
           {protocol.interactiveTapAdvance && (

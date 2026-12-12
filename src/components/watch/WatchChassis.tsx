@@ -32,6 +32,7 @@ interface WatchChassisProps {
   aodEnabled: boolean;
   panicActive: boolean;
   overlayOpen: boolean;
+  showLegend?: boolean;
   children: React.ReactNode;
 }
 
@@ -171,6 +172,7 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
   aodEnabled,
   panicActive,
   overlayOpen,
+  showLegend = true,
   children,
 }) => {
   const finish = CASE_STYLES[caseFinish];
@@ -1016,9 +1018,9 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
             type="button"
             onClick={() => handleCrownStep(-1)}
             aria-label="Rotate crown up"
-            className="flex h-6 w-7 items-center justify-center rounded-t-md text-slate-400 transition-colors hover:text-white active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/70"
+            className="flex h-8 w-8 items-center justify-center rounded-t-md text-slate-400 transition-colors hover:text-white active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/70"
           >
-            <ChevronUp className="h-3.5 w-3.5" />
+            <ChevronUp className="h-4 w-4" />
           </button>
 
           <div
@@ -1055,9 +1057,9 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
             type="button"
             onClick={() => handleCrownStep(1)}
             aria-label="Rotate crown down"
-            className="flex h-6 w-7 items-center justify-center rounded-b-md text-slate-400 transition-colors hover:text-white active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/70"
+            className="flex h-8 w-8 items-center justify-center rounded-b-md text-slate-400 transition-colors hover:text-white active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/70"
           >
-            <ChevronDown className="h-3.5 w-3.5" />
+            <ChevronDown className="h-4 w-4" />
           </button>
         </div>
 
@@ -1100,7 +1102,12 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
                   filter: aodEnabled && activeTile !== 0 ? 'grayscale(0.75)' : undefined,
                 }}
               >
-                <div ref={stageRef} className="relative h-full w-full">
+                <div
+                  ref={stageRef}
+                  inert={verticalOverlay !== 'none' || undefined}
+                  aria-hidden={verticalOverlay !== 'none' || undefined}
+                  className="relative h-full w-full"
+                >
                   {children}
                 </div>
               </motion.div>
@@ -1145,10 +1152,10 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
                 <CurvedScrollbarArc scrollProgress={scrollProgress} scrollActive={scrollActive} />
               )}
 
-              {/* Curved Bottom Tile Indicator Dots (hidden in AOD, Panic, or overlays) */}
+              {/* Curved Bottom Tile Indicator Dots (24px hit-height buttons with sleek 5px visual dots) */}
               {!aodEnabled && !panicActive && !overlayOpen && !hasSubView && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-[3px] z-30 flex items-center justify-center">
-                  <div className="pointer-events-auto flex items-center gap-[5px] rounded-full border border-white/[0.08] bg-[#181C1B]/85 px-2.5 py-[3px] backdrop-blur-sm">
+                  <div className="pointer-events-auto flex items-center rounded-full border border-white/[0.08] bg-[#181C1B]/85 px-2 py-[3px] backdrop-blur-sm">
                     {TILES.map((t) => {
                       const isActive = t.id === activeTile;
                       return (
@@ -1158,12 +1165,17 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
                           onClick={() => onSelectTile(t.id)}
                           aria-label={`Switch to ${t.label}`}
                           aria-current={isActive ? 'true' : undefined}
-                          className={`rounded-full transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80 ${
-                            isActive
-                              ? 'h-[5px] w-[14px] bg-[#63D4A3]'
-                              : 'h-[5px] w-[5px] bg-[#5E6864] hover:bg-[#9CA3A0]'
-                          }`}
-                        />
+                          className="group -my-[9px] flex h-[24px] items-center justify-center rounded-full px-[2.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`h-[5px] rounded-full transition-all duration-200 ${
+                              isActive
+                                ? 'w-[14px] bg-[#63D4A3]'
+                                : 'w-[5px] bg-[#727E7A] group-hover:bg-[#A4B0AC]'
+                            }`}
+                          />
+                        </button>
                       );
                     })}
                   </div>
@@ -1196,20 +1208,22 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
       />
 
       {/* Compact Subtle Hardware Cue Legend Below Strap */}
-      <div className="mt-3 flex items-center gap-2.5 text-[11px] text-[#9CA3A0]">
-        <button
-          type="button"
-          onClick={onSideButtonPress}
-          className="flex items-center gap-1.5 text-[#D1D6D4] transition-colors hover:text-[#F0D57B]"
-        >
-          <Sun className="h-3.5 w-3.5 text-[#F0D57B]" />
-          <span>2 o&apos;clock: Emotions</span>
-        </button>
-        <span aria-hidden="true" className="text-[#4B5350]">·</span>
-        <span>Swipe ← → Tiles</span>
-        <span aria-hidden="true" className="text-[#4B5350]">·</span>
-        <span>Swipe ↑ ↓ Edge</span>
-      </div>
+      {showLegend && (
+        <div className="mt-3 flex items-center gap-2.5 text-[11px] text-[#9CA3A0]">
+          <button
+            type="button"
+            onClick={onSideButtonPress}
+            className="flex items-center gap-1.5 rounded-md px-1 text-[#D1D6D4] transition-colors hover:text-[#F0D57B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/75"
+          >
+            <Sun className="h-3.5 w-3.5 text-[#F0D57B]" />
+            <span>2 o&apos;clock: Emotions</span>
+          </button>
+          <span aria-hidden="true" className="text-[#4B5350]">·</span>
+          <span>Swipe ← → Tiles</span>
+          <span aria-hidden="true" className="text-[#4B5350]">·</span>
+          <span>Swipe ↑ ↓ Edge</span>
+        </div>
+      )}
     </div>
   );
 };

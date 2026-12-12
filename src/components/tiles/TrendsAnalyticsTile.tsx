@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Activity, ArrowLeft, FileText, Printer, Sparkles, Wind } from 'lucide-react';
 import { RULER_THEMES, WellbeState } from '../../types';
 import { computeAnalyticsSummary } from '../../utils/coachEngine';
@@ -62,6 +62,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
   onHaptic,
   backSignal = 0,
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const [showDigest, setShowDigest] = useState(false);
   const [selectedDayIdx, setSelectedDayIdx] = useState(6);
   const [gaugeMode, setGaugeMode] = useState<GaugePreviewMode>('live');
@@ -349,9 +350,9 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
             {isLoadingView ? (
               <motion.div
                 key="trends-skeletons"
-                initial={{ opacity: 0 }}
+                initial={prefersReducedMotion ? false : { opacity: 0 }}
                 animate={{ opacity: 1 }}
-                exit={{ opacity: 0, scale: 0.96 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
                 transition={m3Springs.defaultEffects}
                 className="flex flex-col gap-3"
               >
@@ -361,9 +362,9 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
             ) : (
               <motion.div
                 key={`trends-loaded-${rangeDays}`}
-                initial={{ opacity: 0, y: 14, scale: 0.97 }}
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 14, scale: 0.97 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                transition={m3Springs.defaultSpatial}
+                transition={prefersReducedMotion ? m3Springs.defaultEffects : m3Springs.defaultSpatial}
                 className="flex flex-col gap-3"
               >
           {/* 1. Emotional Distribution — Animated 280ms SVG Donut Ring + All 5 Affective Buckets */}
@@ -516,12 +517,13 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                 />
               )}
 
-              {/* Clickable Day Nodes */}
+              {/* Clickable Day Nodes (pointer-synced; keyboard/SR users use the day selector buttons below) */}
               {curvePoints.map((pt) => {
                 const isSelected = pt.idx === selectedDayIdx;
                 return (
                   <g
                     key={pt.dateISO}
+                    aria-hidden="true"
                     onClick={() => {
                       onHaptic();
                       setSelectedDayIdx(pt.idx);
@@ -550,6 +552,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                   <ExpressiveSegmentButton
                     key={pt.dateISO}
                     selected={isSelected}
+                    aria-label={`${pt.dateShort}: mood score ${pt.score.toFixed(1)} out of 5`}
                     selectedBg="#63D4A3"
                     selectedColor="#0B1A13"
                     selectedBorder="#63D4A3"

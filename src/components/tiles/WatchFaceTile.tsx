@@ -86,18 +86,19 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
     return (
       <div className="relative flex h-full w-full flex-col items-center justify-center bg-black px-6 text-center">
         <div
-          className="absolute top-[24px] left-1/2 -translate-x-1/2 flex items-center gap-1 font-mono text-[10px] tabular-nums text-white/45"
+          className="absolute top-[24px] left-1/2 -translate-x-1/2 flex items-center gap-1 font-mono text-[10px] tabular-nums text-white/65"
           aria-label={`Battery ${batteryLevel}%${isCharging ? ', charging' : ''}`}
         >
           <BatteryStatusIcon
+            aria-hidden="true"
             className="h-3.5 w-3.5"
-            style={{ color: isCharging ? '#63D4A3' : 'rgba(255,255,255,0.45)' }}
+            style={{ color: isCharging ? '#63D4A3' : 'rgba(255,255,255,0.65)' }}
           />
           <span>{batteryLevel}%</span>
-          {isCharging && <Zap className="h-2.5 w-2.5 fill-[#63D4A3] text-[#63D4A3]" />}
+          {isCharging && <Zap aria-hidden="true" className="h-2.5 w-2.5 fill-[#63D4A3] text-[#63D4A3]" />}
         </div>
 
-        <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/55">
+        <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/65">
           {dateStr}
         </p>
         <div
@@ -110,8 +111,9 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
         >
           {clockStr}
         </div>
-        <div className="mt-4 flex items-center gap-2 text-[12px] text-white/60">
+        <div className="mt-4 flex items-center gap-2 text-[12px] text-white/70">
           <span
+            aria-hidden="true"
             className="h-2 w-2 rounded-full opacity-85"
             style={{ backgroundColor: theme.accent }}
           />
@@ -119,7 +121,7 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
           <span aria-hidden="true">·</span>
           <span className="font-mono tabular-nums">{biometrics.hr} bpm</span>
         </div>
-        <p className="mt-6 text-[10px] tracking-widest text-white/50 uppercase">
+        <p className="mt-6 text-[10px] tracking-widest text-white/60 uppercase">
           Always-On Display
         </p>
       </div>
@@ -128,12 +130,12 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
 
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-center bg-[#121514]">
-      {/* Breathing Ambient Quadrant Halo with smooth 350ms emotional crossfade */}
+      {/* Breathing Ambient Quadrant Halo (smooth feathered gradient without GPU Gaussian blur pass) */}
       <div
         aria-hidden="true"
-        className="animate-watch-halo pointer-events-none absolute inset-6 rounded-full blur-2xl transition-all duration-[350ms] ease-out"
+        className="animate-watch-halo pointer-events-none absolute inset-2 rounded-full transition-all duration-[350ms] ease-out"
         style={{
-          background: `radial-gradient(circle, ${theme.softGlow} 0%, rgba(18,21,20,0) 70%)`,
+          background: `radial-gradient(circle, ${theme.softGlow} 0%, ${theme.softGlow} 28%, rgba(18,21,20,0) 72%)`,
         }}
       />
 
@@ -151,10 +153,10 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
         selectedBorder="rgba(99,212,163,0.45)"
         ariaLabel={`Watch battery ${batteryLevel}%${isCharging ? ', charging' : ''}`}
         title={isCharging ? 'Charging — tap to unplug' : 'Tap to simulate charging'}
-        className="absolute top-[20px] left-1/2 z-20 -translate-x-1/2 font-mono tabular-nums backdrop-blur-sm"
+        className="absolute top-[20px] left-1/2 z-20 -translate-x-1/2 font-mono tabular-nums"
         style={{
           color: batteryColor,
-          backgroundColor: isCharging ? '#152920' : 'rgba(24,28,27,0.85)',
+          backgroundColor: isCharging ? '#152920' : 'rgba(24,28,27,0.92)',
           borderColor: isCharging ? 'rgba(99,212,163,0.45)' : 'rgba(255,255,255,0.1)',
         }}
         icon={<BatteryStatusIcon className="h-3.5 w-3.5 shrink-0" />}
@@ -199,6 +201,7 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
         width="412"
         height="412"
         viewBox="0 0 412 412"
+        aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-10"
       >
         <defs>
@@ -229,6 +232,11 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
         </text>
       </svg>
 
+      {/* Screen-reader summary of curved perimeter HRV readiness telemetry */}
+      <span className="sr-only">
+        {`HRV ${biometrics.hrv} milliseconds, readiness ${biometrics.readiness} out of 100`}
+      </span>
+
       {/* Tap Complication Shortcut: Top-Right Sleep Arc -> 07 Sleep Tracker */}
       <button
         type="button"
@@ -236,8 +244,8 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
           onHaptic('#A8C7FA');
           onJumpTile(7, false);
         }}
-        aria-label="Open Sleep Tracker"
-        className="absolute right-[44px] top-[34px] z-20 h-[62px] w-[108px] rounded-full"
+        aria-label={`Open Sleep Tracker (${formatSleepHours(biometrics.sleepHours)} last night)`}
+        className="absolute right-[44px] top-[34px] z-20 h-[62px] w-[108px] rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A8C7FA]/85 focus-visible:ring-offset-1 focus-visible:ring-offset-[#121514]"
       />
 
       {/* Center Focal Point */}
@@ -359,19 +367,19 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
       {/* Subtle Bottom Notification Indicator Button */}
       {unreadCount > 0 && (
         <ExpressiveIconButton
-          size={26}
+          size={32}
           onClick={() => {
             onHaptic();
             onOpenNotifications();
           }}
-          ariaLabel="Open Notifications"
+          ariaLabel={`Open Notifications (${unreadCount} unread)`}
           surfaceColor="#1C211F"
           borderColor="#343B38"
           accentColor="#E8C96D"
-          className="absolute bottom-[18px] right-[96px] z-20"
+          className="absolute bottom-[14px] right-[92px] z-20"
           title="Swipe down from Home for WELLBE+ notifications"
         >
-          <Bell className="h-3 w-3" />
+          <Bell className="h-3.5 w-3.5" />
         </ExpressiveIconButton>
       )}
     </div>

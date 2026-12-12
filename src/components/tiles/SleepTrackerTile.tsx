@@ -64,10 +64,10 @@ export const SleepTrackerTile: React.FC<SleepTrackerTileProps> = React.memo(({
 
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-between bg-[#000000] px-11 pb-[34px] pt-[46px] text-center">
-      {/* Subtle Google Health Midnight Indigo top ambient glow */}
+      {/* Subtle Google Health Midnight Indigo top ambient glow (feathered radial gradient, zero GPU blur pass) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-10 top-6 h-[160px] rounded-full blur-2xl"
+        className="pointer-events-none absolute inset-x-4 top-2 h-[196px] rounded-full"
         style={{
           background:
             'radial-gradient(circle, rgba(168,199,250,0.14) 0%, rgba(91,127,255,0.06) 44%, rgba(0,0,0,0) 74%)',

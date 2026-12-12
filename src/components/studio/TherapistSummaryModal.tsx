@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { Download, FileJson, FileSpreadsheet, FileText, Printer, X } from 'lucide-react';
 import { RULER_THEMES, RulerQuadrant, WellbeState } from '../../types';
 import { computeAnalyticsSummary } from '../../utils/coachEngine';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import {
   ExpressiveButton,
   ExpressiveIconButton,
@@ -35,14 +36,7 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
     [state, rangeDays]
   );
 
-  useEffect(() => {
-    if (!open) return;
-    const prevFocused = document.activeElement as HTMLElement | null;
-    sheetRef.current?.focus();
-    return () => {
-      prevFocused?.focus?.();
-    };
-  }, [open]);
+  useFocusTrap(sheetRef, open);
 
   if (!open) return null;
 
@@ -63,6 +57,7 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
     >
       <button
         type="button"
+        tabIndex={-1}
         aria-label="Close summary modal"
         onClick={onClose}
         className="no-print fixed inset-0 bg-black/80 backdrop-blur-md"
@@ -153,7 +148,7 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
               <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
                 Emotional &amp; Autonomic Clinical Digest ({rangeDays} Days)
               </h1>
-              <p className="mt-0.5 text-xs text-slate-500">
+              <p className="mt-0.5 text-xs text-slate-600">
                 Generated {todayFormatted} · Stored exclusively on-device · Non-diagnostic self-monitoring log
               </p>
             </div>
@@ -166,41 +161,41 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
           {/* 4-Column Key Biometric & Emotional Metrics Strip */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-              <p className="text-[11px] font-medium text-slate-500">Dominant Quadrant</p>
+              <p className="text-[11px] font-medium text-slate-600">Dominant Quadrant</p>
               <p className="mt-1 text-lg font-bold text-slate-900 tabular-nums">
                 {summary.quadrantPcts[summary.dominantQuadrant]}% {RULER_THEMES[summary.dominantQuadrant].name}
               </p>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-600">
                 {RULER_THEMES[summary.dominantQuadrant].energyLabel}
               </p>
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-              <p className="text-[11px] font-medium text-slate-500">Avg Sleep ({rangeDays}D)</p>
+              <p className="text-[11px] font-medium text-slate-600">Avg Sleep ({rangeDays}D)</p>
               <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
                 {summary.avgSleep} hrs
               </p>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-600">
                 Last night: {state.liveBiometrics.sleepHours.toFixed(1)} hrs
               </p>
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-              <p className="text-[11px] font-medium text-slate-500">Avg HRV (rMSSD)</p>
+              <p className="text-[11px] font-medium text-slate-600">Avg HRV (rMSSD)</p>
               <p className="mt-1 font-mono text-lg font-bold text-slate-900 tabular-nums">
                 {summary.avgHrv} ms
               </p>
-              <p className="text-[11px] text-slate-500 tabular-nums">
+              <p className="text-[11px] text-slate-600 tabular-nums">
                 {summary.hrvDelta >= 0 ? `+${summary.hrvDelta}` : summary.hrvDelta} ms vs 30D base
               </p>
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
-              <p className="text-[11px] font-medium text-slate-500">Reset Efficacy</p>
+              <p className="text-[11px] font-medium text-slate-600">Reset Efficacy</p>
               <p className="mt-1 font-mono text-lg font-bold text-emerald-700 tabular-nums">
                 −{summary.avgResetHrDrop} bpm
               </p>
-              <p className="text-[11px] text-slate-500 tabular-nums">
+              <p className="text-[11px] text-slate-600 tabular-nums">
                 {summary.calmerRatePct}% felt calmer ({summary.totalResetMinutes}m)
               </p>
             </div>
@@ -221,7 +216,7 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-semibold text-slate-800">
                           {t.name}{' '}
-                          <span className="font-normal text-slate-500">
+                          <span className="font-normal text-slate-600">
                             ({t.energyLabel} · {t.valenceLabel})
                           </span>
                         </span>
@@ -288,7 +283,7 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
 
               <div className="rounded-xl border border-slate-200 p-4">
                 <h2 className="text-sm font-bold text-slate-900">Gratitude Themes &amp; Anchors</h2>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-1 text-xs text-slate-600">
                   Top themes:{' '}
                   {summary.topGratitudeTags.map((g) => `${g.tag} (${g.count})`).join(' · ') || 'Quiet Moment'}
                 </p>
@@ -309,7 +304,7 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
             <div className="mt-2.5 overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-200 text-slate-500">
+                  <tr className="border-b border-slate-200 text-slate-600">
                     <th className="py-1.5 font-medium">Date</th>
                     <th className="py-1.5 font-medium">Check-Ins</th>
                     <th className="py-1.5 font-medium">Dominant Mood</th>
@@ -335,7 +330,7 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
           </div>
 
           {/* Footer note */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-[11px] text-slate-500">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-[11px] text-slate-600">
             <span>WELLBE+ (3.2) for Google Pixel Watch · Local-First Behavioral Health Export</span>
             <span className="no-print flex items-center gap-1 text-emerald-700 font-medium">
               <Download className="h-3 w-3" /> Ready for therapy session review

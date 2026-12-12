@@ -256,7 +256,7 @@ textarea {
   }
 }
 
-/* Custom slim range sliders for the Companion Studio Panel */
+/* Custom slim range sliders for the Companion Studio Panel & Sanctuary Bar */
 input[type="range"].studio-slider {
   -webkit-appearance: none;
   appearance: none;
@@ -267,6 +267,12 @@ input[type="range"].studio-slider::-webkit-slider-runnable-track {
   height: 5px;
   border-radius: 9999px;
   background: #2b312f;
+}
+input[type="range"].studio-slider::-moz-range-track {
+  height: 5px;
+  border-radius: 9999px;
+  background: #2b312f;
+  border: none;
 }
 input[type="range"].studio-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -280,7 +286,19 @@ input[type="range"].studio-slider::-webkit-slider-thumb {
   box-shadow: 0 0 0 2px rgba(99, 212, 163, 0.25);
   transition: transform 150ms ease;
 }
+input[type="range"].studio-slider::-moz-range-thumb {
+  height: 15px;
+  width: 15px;
+  border-radius: 9999px;
+  background: #63d4a3;
+  border: 2px solid #121514;
+  box-shadow: 0 0 0 2px rgba(99, 212, 163, 0.25);
+  transition: transform 150ms ease;
+}
 input[type="range"].studio-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}
+input[type="range"].studio-slider::-moz-range-thumb:hover {
   transform: scale(1.12);
 }
 input[type="range"].studio-slider:focus-visible {
@@ -291,6 +309,20 @@ input[type="range"].studio-slider:focus-visible::-webkit-slider-thumb {
 }
 input[type="range"].studio-slider:focus-visible::-moz-range-thumb {
   box-shadow: 0 0 0 4px rgba(99, 212, 163, 0.45);
+}
+@media (pointer: coarse) {
+  input[type="range"].studio-slider {
+    min-height: 36px;
+  }
+  input[type="range"].studio-slider::-webkit-slider-thumb {
+    height: 20px;
+    width: 20px;
+    margin-top: -7.5px;
+  }
+  input[type="range"].studio-slider::-moz-range-thumb {
+    height: 20px;
+    width: 20px;
+  }
 }
 
 /* Print layout for One-Page Therapist Summary */

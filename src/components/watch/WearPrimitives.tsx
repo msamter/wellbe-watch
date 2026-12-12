@@ -38,7 +38,14 @@ export const CurvedTimeText: React.FC<CurvedTimeTextProps> = ({ timeText, label 
   const pathId = useId();
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center">
-      <svg width="412" height="62" viewBox="0 0 412 62" className="overflow-visible">
+      <span className="sr-only">{label ? `${label}, ${timeText}` : timeText}</span>
+      <svg
+        width="412"
+        height="62"
+        viewBox="0 0 412 62"
+        aria-hidden="true"
+        className="overflow-visible"
+      >
         <defs>
           {/* Top circular arc centered at (206, 206), radius 190 */}
           <path
@@ -115,6 +122,7 @@ export const CurvedEdgeArc: React.FC<CurvedEdgeArcProps> = ({
       width="412"
       height="412"
       viewBox="0 0 412 412"
+      aria-hidden="true"
       className={`pointer-events-none absolute inset-0 ${className}`}
     >
       <path
@@ -162,10 +170,16 @@ export const WearScrollColumn: React.FC<WearScrollColumnProps> = ({
   paddingTopClass = 'pt-[42px]',
   resetScrollKey,
 }) => {
+  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotionRef = useRef(Boolean(prefersReducedMotion));
+  prefersReducedMotionRef.current = Boolean(prefersReducedMotion);
+
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const lastSeqRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
+  const cachedItemsRef = useRef<HTMLElement[]>([]);
+  const itemsDirtyRef = useRef<boolean>(true);
   const lastReportedRef = useRef<{ ratio: number; overflow: boolean }>({
     ratio: -1,
     overflow: false,
@@ -189,28 +203,20 @@ export const WearScrollColumn: React.FC<WearScrollColumnProps> = ({
     }
   };
 
-  // Two-pass batched ScalingLazyColumn polar falloff: collects all DOM geometry reads first,
-  // then applies GPU transform & opacity writes together to eliminate forced synchronous layout thrashing.
-  // Transparent tall stack wrappers (e.g. AnimatePresence motion.div or Settings list groups) are unwrapped
-  // so individual cards receive polar tapering without mutating wrapper transforms/opacities.
-  const applyPolarFalloff = () => {
-    const scrollEl = scrollRef.current;
-    const contentEl = contentRef.current;
-    if (!scrollEl || !contentEl) return;
-
+  const refreshCachedItems = (contentEl: HTMLElement, maxScalableHeight: number): HTMLElement[] => {
     const stack = contentEl.firstElementChild;
     const roots = stack ? Array.from(stack.children) : Array.from(contentEl.children);
-    if (roots.length === 0) return;
-
-    const containerRect = scrollEl.getBoundingClientRect();
-    const midY = containerRect.top + containerRect.height * 0.5;
-    const halfH = Math.max(1, containerRect.height * 0.5);
-    const maxScalableHeight = containerRect.height * 0.62;
+    if (roots.length === 0) {
+      cachedItemsRef.current = [];
+      itemsDirtyRef.current = false;
+      return [];
+    }
 
     const isTransparentStackWrapper = (node: HTMLElement): boolean => {
       if (node.tagName !== 'DIV' || node.children.length < 2) return false;
       const cs = window.getComputedStyle(node);
-      const isTransparentBg = cs.backgroundColor === 'rgba(0, 0, 0, 0)' || cs.backgroundColor === 'transparent';
+      const isTransparentBg =
+        cs.backgroundColor === 'rgba(0, 0, 0, 0)' || cs.backgroundColor === 'transparent';
       const hasNoBorder = cs.borderTopWidth === '0px' && cs.borderBottomWidth === '0px';
       const isVerticalFlow =
         cs.display === 'block' || (cs.display === 'flex' && cs.flexDirection === 'column');
@@ -229,18 +235,48 @@ export const WearScrollColumn: React.FC<WearScrollColumnProps> = ({
       }
     };
     collectItems(roots, 0);
+    cachedItemsRef.current = items;
+    itemsDirtyRef.current = false;
+    return items;
+  };
+
+  // Two-pass batched ScalingLazyColumn polar falloff: collects all DOM geometry reads first,
+  // then applies GPU transform & opacity writes together to eliminate forced synchronous layout thrashing.
+  // Structural wrapper unwrapping is cached between DOM mutations/resizes so scroll frames stay zero-getComputedStyle.
+  const applyPolarFalloff = () => {
+    const scrollEl = scrollRef.current;
+    const contentEl = contentRef.current;
+    if (!scrollEl || !contentEl) return;
+
+    const containerRect = scrollEl.getBoundingClientRect();
+    const maxScalableHeight = containerRect.height * 0.62;
+    const items = itemsDirtyRef.current
+      ? refreshCachedItems(contentEl, maxScalableHeight)
+      : cachedItemsRef.current;
     if (items.length === 0) return;
+
+    if (prefersReducedMotionRef.current) {
+      for (let i = 0; i < items.length; i++) {
+        const node = items[i];
+        if (node.style.transform !== '') node.style.transform = '';
+        if (node.style.opacity !== '') node.style.opacity = '';
+      }
+      return;
+    }
+
+    const midY = containerRect.top + containerRect.height * 0.5;
+    const halfH = Math.max(1, containerRect.height * 0.5);
 
     // Pass 1: Read geometry only
     const stylesToApply: Array<{ node: HTMLElement; transform: string; opacity: string }> = [];
     for (let i = 0; i < items.length; i++) {
       const node = items[i];
-      if (node.offsetHeight > maxScalableHeight) {
+      const rect = node.getBoundingClientRect();
+      if (rect.height > maxScalableHeight) {
         stylesToApply.push({ node, transform: '', opacity: '' });
         continue;
       }
 
-      const rect = node.getBoundingClientRect();
       const itemCenterY = rect.top + rect.height * 0.5;
       const normDist = Math.abs(itemCenterY - midY) / halfH;
 
@@ -268,6 +304,7 @@ export const WearScrollColumn: React.FC<WearScrollColumnProps> = ({
   };
 
   const triggerElasticBounce = (edge: 'top' | 'bottom') => {
+    if (prefersReducedMotionRef.current) return;
     const contentEl = contentRef.current;
     if (!contentEl) return;
     const cls = edge === 'top' ? 'animate-bounce-top' : 'animate-bounce-bottom';
@@ -286,9 +323,15 @@ export const WearScrollColumn: React.FC<WearScrollColumnProps> = ({
     });
   };
 
+  // Re-apply or clear polar falloff immediately if reduced-motion preference changes
+  useEffect(() => {
+    applyPolarFalloff();
+  }, [prefersReducedMotion]);
+
   // Reset scroll to top cleanly when filter or view key changes
   useEffect(() => {
     if (resetScrollKey === undefined) return;
+    itemsDirtyRef.current = true;
     const el = scrollRef.current;
     if (el) {
       el.scrollTop = 0;
@@ -302,6 +345,7 @@ export const WearScrollColumn: React.FC<WearScrollColumnProps> = ({
 
   // Measure overflow & apply initial polar falloff on mount & when content dimensions or subtree children change
   useEffect(() => {
+    itemsDirtyRef.current = true;
     measureAndReport(true);
     applyPolarFalloff();
     const contentEl = contentRef.current;
@@ -313,6 +357,7 @@ export const WearScrollColumn: React.FC<WearScrollColumnProps> = ({
     const resizeObserver =
       typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(() => {
+            itemsDirtyRef.current = true;
             scheduleScrollUpdate();
           })
         : null;
@@ -324,6 +369,7 @@ export const WearScrollColumn: React.FC<WearScrollColumnProps> = ({
     const mutationObserver =
       typeof MutationObserver !== 'undefined'
         ? new MutationObserver(() => {
+            itemsDirtyRef.current = true;
             scheduleScrollUpdate();
           })
         : null;
@@ -356,7 +402,10 @@ export const WearScrollColumn: React.FC<WearScrollColumnProps> = ({
       triggerElasticBounce('bottom');
       return;
     }
-    el.scrollBy({ top: crownDelta.delta * 96, behavior: 'smooth' });
+    el.scrollBy({
+      top: crownDelta.delta * 96,
+      behavior: prefersReducedMotionRef.current ? 'auto' : 'smooth',
+    });
   }, [crownDelta]);
 
   return (
@@ -424,7 +473,7 @@ export const EdgeActionButton: React.FC<EdgeActionButtonProps> = ({
         }
         animate={{ borderRadius: m3Shapes.pill }}
         transition={prefersReducedMotion ? m3Springs.defaultEffects : m3Springs.fastSpatial}
-        className={`pointer-events-auto flex min-h-[42px] items-center justify-center gap-1.5 px-6 text-[13px] font-semibold tracking-tight disabled:opacity-50 whitespace-nowrap ${styles}`}
+        className={`pointer-events-auto flex min-h-[42px] items-center justify-center gap-1.5 px-6 text-[13px] font-semibold tracking-tight disabled:opacity-50 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#121514] ${styles}`}
       >
         {icon}
         <span>{label}</span>
@@ -477,7 +526,7 @@ export const WearChip: React.FC<WearChipProps> = ({
             }
           : undefined
       }
-      className={`flex min-h-[44px] w-full items-center justify-between border px-4 py-2 text-left text-[13px] font-medium ${
+      className={`flex min-h-[44px] w-full items-center justify-between border px-4 py-2 text-left text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/75 ${
         active
           ? 'bg-[#222826] border-[#38403D] text-[#F4F6F5]'
           : 'bg-[#181C1B] border-[#2B312F] text-[#E5E9E7] hover:bg-[#202523]'

@@ -64,14 +64,14 @@ export const StepCounterTile: React.FC<StepCounterTileProps> = React.memo(({
 
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-between bg-[#000000] px-11 pb-[34px] pt-[46px] text-center">
-      {/* Subtle Google Health OLED top ambient glow */}
+      {/* Subtle Google Health OLED top ambient glow (feathered radial gradient, zero GPU blur pass) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-10 top-6 h-[160px] rounded-full blur-2xl"
+        className="pointer-events-none absolute inset-x-4 top-2 h-[196px] rounded-full"
         style={{
           background: goalReached
-            ? 'radial-gradient(circle, rgba(124,232,185,0.16) 0%, rgba(0,0,0,0) 72%)'
-            : 'radial-gradient(circle, rgba(79,216,235,0.14) 0%, rgba(0,0,0,0) 72%)',
+            ? 'radial-gradient(circle, rgba(124,232,185,0.16) 0%, rgba(124,232,185,0.06) 42%, rgba(0,0,0,0) 74%)'
+            : 'radial-gradient(circle, rgba(79,216,235,0.14) 0%, rgba(79,216,235,0.05) 42%, rgba(0,0,0,0) 74%)',
         }}
       />
 
@@ -127,14 +127,18 @@ export const StepCounterTile: React.FC<StepCounterTileProps> = React.memo(({
         </p>
 
         {/* Google Health 7-Day Mini Step Bars */}
-        <div className="relative mt-3.5 w-[182px]">
+        <div
+          className="relative mt-3.5 w-[182px]"
+          role="img"
+          aria-label={`7-day step rhythm: today ${steps.toLocaleString()} of ${goal.toLocaleString()} step goal, ${barDays.filter((b) => b.value >= goal).length} of ${barDays.length} days met goal`}
+        >
           {/* Subtle goal reference hairline */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 border-t border-dashed border-[#4FD8EB]/25"
             style={{ bottom: `${Math.round((goal / maxBarSteps) * 28) + 14}px` }}
           />
-          <div className="grid grid-cols-7 items-end gap-2">
+          <div aria-hidden="true" className="grid grid-cols-7 items-end gap-2">
             {barDays.map((bar) => {
               const barHeight = Math.max(4, Math.round((bar.value / maxBarSteps) * 28));
               const metGoal = bar.value >= goal;
@@ -155,7 +159,7 @@ export const StepCounterTile: React.FC<StepCounterTileProps> = React.memo(({
                   </div>
                   <span
                     className={`font-mono text-[8.5px] leading-none ${
-                      bar.isToday ? 'font-bold text-white' : 'text-[#7D8A8C]'
+                      bar.isToday ? 'font-bold text-white' : 'text-[#8C999B]'
                     }`}
                   >
                     {bar.initial}

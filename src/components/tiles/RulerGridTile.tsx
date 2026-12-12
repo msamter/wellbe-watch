@@ -239,7 +239,10 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
         )}
 
         {/* Personality-Animated Emotion Emblem & Bouncing Emotion Name */}
-        <div className="mt-3">
+        <div role="status" aria-live="polite" className="mt-3">
+          <span className="sr-only">
+            {`Logged ${loggedEntry.emotion} in ${theme.name} quadrant. Heart rate ${loggedEntry.hrAtLog} beats per minute, HRV ${loggedEntry.hrvAtLog} milliseconds.`}
+          </span>
           <EmotionPersonalityHero
             quadrant={loggedEntry.quadrant}
             emotion={loggedEntry.emotion}
@@ -269,7 +272,7 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
               variant="danger"
               size="sm"
               fullWidth
-              surfaceColor="rgba(27, 18, 17, 0.85)"
+              surfaceColor="rgba(27, 18, 17, 0.92)"
               borderColor="rgba(232, 155, 140, 0.7)"
               accentColor="#F4F6F5"
               leadingIcon={<ShieldAlert className="h-3.5 w-3.5 text-[#E89B8C]" />}
@@ -278,7 +281,7 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
                 setLoggedEntry(null);
                 onLaunchPanic();
               }}
-              className="min-h-[38px] font-bold backdrop-blur-sm"
+              className="min-h-[38px] font-bold"
             >
               Voice Panic Anchor
             </ExpressiveButton>
@@ -289,7 +292,7 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
               variant="blue"
               size="sm"
               fullWidth
-              surfaceColor="rgba(18, 26, 34, 0.85)"
+              surfaceColor="rgba(18, 26, 34, 0.92)"
               borderColor="rgba(147, 187, 224, 0.65)"
               accentColor="#F4F6F5"
               onClick={() => {
@@ -297,7 +300,7 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
                 setLoggedEntry(null);
                 onLaunchProtocol('body-drop');
               }}
-              className="min-h-[38px] backdrop-blur-sm"
+              className="min-h-[38px]"
             >
               Try Somatic Body Drop
             </ExpressiveButton>
@@ -306,14 +309,14 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
           <ExpressiveButton
             variant="outlined"
             size="sm"
-            surfaceColor="rgba(18, 21, 20, 0.58)"
+            surfaceColor="rgba(18, 21, 20, 0.8)"
             borderColor={theme.border}
             accentColor="#F4F6F5"
             onClick={() => {
               onHaptic();
               setLoggedEntry(null);
             }}
-            className="min-w-[108px] px-5 backdrop-blur-sm"
+            className="min-w-[108px] px-5"
           >
             Done
           </ExpressiveButton>

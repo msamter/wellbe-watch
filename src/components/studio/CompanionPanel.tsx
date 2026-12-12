@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Activity,
   FileJson,
@@ -32,6 +32,7 @@ import {
   ExpressiveSegmentButton,
 } from '../watch/ExpressiveControls';
 import { previewAnchorVoice, setAnchorVoicePreset } from '../../utils/audioHaptics';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 interface CompanionPanelProps {
   open: boolean;
@@ -94,16 +95,20 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
   onResetDemoData,
 }) => {
   const [voicePreviewStatus, setVoicePreviewStatus] = useState<string | null>(null);
+  const panelRef = useRef<HTMLElement | null>(null);
+  useFocusTrap(panelRef, open && mobileDrawer);
   if (!open) return null;
   const activeVoice: AnchorVoicePreset = settings.anchorVoice || 'tender';
 
   return (
     <aside
+      ref={panelRef}
       id="companion-studio-panel"
+      tabIndex={mobileDrawer ? -1 : undefined}
       role={mobileDrawer ? 'dialog' : undefined}
       aria-modal={mobileDrawer || undefined}
       aria-label="Companion Studio Panel"
-      className={`no-print flex w-full flex-col border border-white/10 bg-[#1B1919]/95 text-[#F5F4F2] shadow-2xl backdrop-blur-xl ${
+      className={`no-print flex w-full flex-col border border-white/10 bg-[#1B1919]/95 text-[#F5F4F2] shadow-2xl backdrop-blur-xl focus:outline-none ${
         mobileDrawer
           ? 'max-h-[84dvh] max-w-[440px] rounded-t-2xl rounded-b-none border-b-0 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:mb-4 sm:rounded-2xl sm:border-b sm:p-5'
           : 'max-w-[360px] rounded-2xl bg-[#1B1919]/92 p-5 min-[920px]:max-h-[calc(100dvh-96px)]'
@@ -503,7 +508,13 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
               })}
             </div>
             {voicePreviewStatus && (
-              <p className="text-[10.5px] leading-snug text-[#E89B8C]">{voicePreviewStatus}</p>
+              <p
+                role="status"
+                aria-live="polite"
+                className="text-[10.5px] leading-snug text-[#E89B8C]"
+              >
+                {voicePreviewStatus}
+              </p>
             )}
           </div>
 

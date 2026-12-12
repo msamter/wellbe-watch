@@ -453,7 +453,11 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
       {/* Circular-Safe Top Header: Stage Headline + Biofeedback + Voice/Close */}
       <div className="relative z-10 flex w-full max-w-[186px] flex-col items-center gap-1">
         <div className="text-center">
-          <p className="font-mono text-[8.5px] font-semibold uppercase tracking-[0.12em] text-[#63D4A3] leading-none tabular-nums">
+          <p
+            aria-live="polite"
+            aria-atomic="true"
+            className="font-mono text-[8.5px] font-semibold uppercase tracking-[0.12em] text-[#63D4A3] leading-none tabular-nums"
+          >
             {`Stage ${stage.step}/4 · ${stage.headline}`}
           </p>
           <div className="mt-1 flex items-center justify-center gap-1.5 font-mono text-[9.5px] text-[#9CA3A0] leading-none tabular-nums">
@@ -492,14 +496,14 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
 
           <ExpressiveIconButton
             variant="outlined"
-            size={26}
+            size={30}
             ariaLabel="Stop Voice Panic Anchor"
             onClick={() => {
               onHaptic();
               stopSessionToStandby();
             }}
           >
-            <X className="h-3 w-3" />
+            <X className="h-3.5 w-3.5" />
           </ExpressiveIconButton>
         </div>
       </div>
@@ -538,7 +542,11 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
             }}
           />
           <div className="relative z-10 flex flex-col items-center">
-            <span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#63D4A3]">
+            <span
+              aria-live="polite"
+              aria-atomic="true"
+              className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#63D4A3]"
+            >
               {currentPhase.label}
             </span>
             <span className="mt-0.5 font-mono text-[34px] font-bold leading-none text-[#F4F6F5] tabular-nums">
@@ -570,13 +578,15 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
         </div>
       </div>
 
-      {/* Interactive 4-Stage Grounding Stepper Dots */}
+      {/* Interactive 4-Stage Grounding Stepper Dots (26x26px touch hit zones with sleek 5px visual dots) */}
       <div className="relative z-10 flex flex-col items-center gap-1">
         {voiceError && audioEnabled && (
-          <p className="text-[8.5px] font-medium text-[#E89B8C]">{voiceError}</p>
+          <p role="status" aria-live="polite" className="text-[8.5px] font-medium text-[#E89B8C]">
+            {voiceError}
+          </p>
         )}
 
-        <div className="flex items-center justify-center gap-1.5">
+        <div className="flex items-center justify-center gap-0.5">
           {VOICE_PANIC_ANCHOR_STAGES.map((s, idx) => {
             const active = idx === stageIdx;
             return (
@@ -590,10 +600,15 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
                 }}
                 aria-label={`Jump to stage ${s.step}: ${s.headline}`}
                 aria-current={active ? 'step' : undefined}
-                className={`h-[5px] rounded-full transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80 ${
-                  active ? 'w-5 bg-[#63D4A3]' : 'w-[5px] bg-[#3C4642] hover:bg-[#6E7C76]'
-                }`}
-              />
+                className="group -my-[9px] flex h-[26px] min-w-[26px] items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-[5px] rounded-full transition-all duration-200 ${
+                    active ? 'w-5 bg-[#63D4A3]' : 'w-[5px] bg-[#6F7C77] group-hover:bg-[#A4B0AC]'
+                  }`}
+                />
+              </button>
             );
           })}
         </div>

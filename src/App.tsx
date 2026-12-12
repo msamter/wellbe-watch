@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { MotionConfig, useMotionValue } from 'motion/react';
-import { ChevronLeft, ChevronRight, Eye, EyeOff, SlidersHorizontal } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Eye, EyeOff, SlidersHorizontal, Sun } from 'lucide-react';
 import { SOMATIC_PROTOCOLS } from './data/seedData';
 import { useWellbeStore } from './hooks/useWellbeStore';
 import { RulerQuadrant, TILES, TileId } from './types';
@@ -42,6 +42,15 @@ const EMPTY_TAGS: string[] = [];
 const NOOP_SCROLL_REPORT = () => {};
 const NON_SCROLLABLE_TILES = new Set<TileId>([0, 1, 5, 6, 7]);
 const DESKTOP_STUDIO_BREAKPOINT = 920;
+
+function readViewportSize(): { w: number; h: number } {
+  if (typeof window === 'undefined') return { w: 1280, h: 820 };
+  const vv = window.visualViewport;
+  return {
+    w: Math.round(vv?.width ?? window.innerWidth),
+    h: Math.round(vv?.height ?? window.innerHeight),
+  };
+}
 
 export default function App() {
   const {
@@ -106,31 +115,30 @@ export default function App() {
     seq: 0,
     kind: 'none',
   });
-  const [viewport, setViewport] = useState<{ w: number; h: number }>(() => ({
-    w: typeof window !== 'undefined' ? window.innerWidth : 1280,
-    h: typeof window !== 'undefined' ? window.innerHeight : 820,
-  }));
+  const [viewport, setViewport] = useState<{ w: number; h: number }>(() => readViewportSize());
 
   const scrollHideTimerRef = useRef<number | null>(null);
   const exportFlashTimerRef = useRef<number | null>(null);
 
-  // Track viewport size (rAF-throttled) so the entire watch fits cleanly on any mobile or desktop screen
+  // Track visualViewport + window size (rAF-throttled) so the watch scales cleanly across mobile toolbars, keyboards, and compact iframes
   useEffect(() => {
     let rafId: number | null = null;
     const updateViewport = () => {
       if (rafId !== null) return;
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
-        const w = window.innerWidth;
-        const h = window.innerHeight;
-        setViewport((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+        const next = readViewportSize();
+        setViewport((prev) => (prev.w === next.w && prev.h === next.h ? prev : next));
       });
     };
     window.addEventListener('resize', updateViewport, { passive: true });
     window.addEventListener('orientationchange', updateViewport, { passive: true });
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', updateViewport);
     return () => {
       window.removeEventListener('resize', updateViewport);
       window.removeEventListener('orientationchange', updateViewport);
+      vv?.removeEventListener('resize', updateViewport);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
   }, []);
@@ -445,8 +453,17 @@ export default function App() {
   // Global keyboard shortcuts (ArrowLeft/Right tiles, ArrowUp/Down crown, Escape back, Space panic)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing) return;
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
 
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -461,18 +478,26 @@ export default function App() {
       }
 
       if (therapistModalOpen || isMobileCompanionDrawer) return;
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+
+      const inArrowWidget = Boolean(
+        target?.closest('[role="slider"], [role="spinbutton"], [role="listbox"], [role="menu"], [role="tablist"]')
+      );
 
       if (e.key === 'ArrowRight') {
+        if (inArrowWidget) return;
         e.preventDefault();
         if (!hasSubView && !quickSettingsOpen && !notificationsOpen && !activeStressAlert) {
           handleSelectTile((((activeTile + 1) % TILES.length) as TileId), false, 'right');
         }
       } else if (e.key === 'ArrowLeft') {
+        if (inArrowWidget) return;
         e.preventDefault();
         if (!hasSubView && !quickSettingsOpen && !notificationsOpen && !activeStressAlert) {
           handleSelectTile((((activeTile - 1 + TILES.length) % TILES.length) as TileId), false, 'left');
         }
       } else if (e.key === 'ArrowUp') {
+        if (inArrowWidget) return;
         e.preventDefault();
         if (activeTile === 2 && !hasSubView && e.shiftKey) {
           const presets = [1, 2, 3, 5, 8];
@@ -485,6 +510,7 @@ export default function App() {
           handleCrownNudge(-1);
         }
       } else if (e.key === 'ArrowDown') {
+        if (inArrowWidget) return;
         e.preventDefault();
         if (activeTile === 2 && !hasSubView && e.shiftKey) {
           const presets = [1, 2, 3, 5, 8];
@@ -497,6 +523,14 @@ export default function App() {
           handleCrownNudge(1);
         }
       } else if (e.code === 'Space') {
+        if (
+          e.shiftKey ||
+          target?.closest(
+            'button, a[href], summary, [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="slider"], [role="menuitem"]'
+          )
+        ) {
+          return;
+        }
         e.preventDefault();
         handleSideButtonPress();
       }
@@ -598,7 +632,8 @@ export default function App() {
 
   // Compute exact viewport-fit scale so the entire watch (bezel, straps, crown & screen) never clips on narrow/short screens
   const WATCH_BASE_W = 504;
-  const WATCH_BASE_H = 556;
+  const WATCH_BASE_H = 524;
+  const showHardwareLegend = !showcaseMode && viewport.h >= 440;
   const isSideBySide = isDesktopLayout && showCompanion;
   const sidePanelW = viewport.w >= 1280 ? 356 : 340;
   const availWatchW = isSideBySide
@@ -608,12 +643,10 @@ export default function App() {
     ? viewport.h < 520
       ? 52
       : 76
-    : viewport.w < 640 || viewport.h < 580
-    ? 116
-    : 138;
-  const availWatchH = Math.max(200, viewport.h - reservedH);
+    : (viewport.w < 640 || viewport.h < 580 ? 118 : 142) + (showHardwareLegend ? 32 : 0);
+  const availWatchH = Math.max(196, viewport.h - reservedH);
   const watchScale = Math.max(
-    0.36,
+    0.34,
     Math.min(1, availWatchW / WATCH_BASE_W, availWatchH / WATCH_BASE_H)
   );
   const scaledWatchW = Math.round(WATCH_BASE_W * watchScale);
@@ -622,7 +655,7 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
     <div
-      className={`no-scrollbar relative flex min-h-[100dvh] w-full flex-col overflow-x-clip bg-[#272525] text-[#F5F4F2] min-[920px]:h-[100dvh] min-[920px]:overflow-hidden ${
+      className={`no-scrollbar relative flex min-h-[100dvh] w-full flex-col overflow-x-clip bg-[#272525] text-[#F5F4F2] min-[920px]:h-[100dvh] min-[920px]:overflow-y-auto ${
         isMobileCompanionDrawer ? 'h-[100dvh] overflow-hidden' : ''
       }`}
       style={{
@@ -643,7 +676,11 @@ export default function App() {
       />
 
       {/* Minimal Floating Top Studio Controls */}
-      <div className="no-print relative z-20 flex shrink-0 items-center justify-between gap-2 px-3 py-2.5 sm:px-6 sm:py-4">
+      <div
+        inert={therapistModalOpen || isMobileCompanionDrawer || undefined}
+        aria-hidden={therapistModalOpen || isMobileCompanionDrawer || undefined}
+        className="no-print relative z-20 flex shrink-0 items-center justify-between gap-2 px-3 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] sm:px-6 sm:pb-4 sm:pt-[max(1rem,env(safe-area-inset-top))]"
+      >
         {!showcaseMode ? (
           <div className="flex min-w-0 items-center gap-2">
             <span className="truncate text-sm font-bold tracking-tight text-[#F5F4F2] sm:text-base">
@@ -692,7 +729,11 @@ export default function App() {
       </div>
 
       {/* Main Full-Width Stage: Centered Pixel Watch 3 + Far-Right Docked Companion Panel */}
-      <main className="no-print relative z-10 flex w-full flex-1 flex-col items-center justify-center gap-4 px-2 pb-4 sm:px-4 sm:pb-6 min-[920px]:min-h-0 min-[920px]:flex-row min-[920px]:items-center min-[920px]:justify-between min-[920px]:gap-6 min-[920px]:pb-6 min-[920px]:pl-6 min-[920px]:pr-4">
+      <main
+        inert={therapistModalOpen || isMobileCompanionDrawer || undefined}
+        aria-hidden={therapistModalOpen || isMobileCompanionDrawer || undefined}
+        className="no-print relative z-10 flex w-full flex-1 flex-col items-center justify-center gap-4 px-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-4 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] min-[920px]:min-h-0 min-[920px]:flex-row min-[920px]:items-center min-[920px]:justify-between min-[920px]:gap-6 min-[920px]:pb-6 min-[920px]:pl-6 min-[920px]:pr-4"
+      >
         {/* Balancing spacer on ultra-wide screens so watch stays true viewport-center while panel hugs the far-right wall */}
         {isSideBySide && (
           <div className="hidden 2xl:block 2xl:w-[356px] 2xl:shrink-0" aria-hidden="true" />
@@ -711,7 +752,7 @@ export default function App() {
           />
 
           {/* Tile Switcher Header Above Watch (hidden in Pure Showcase Mode) */}
-          {!showcaseMode && (
+          {!showcaseMode ? (
             <div className="relative z-10 mb-2 sm:mb-4 flex items-center gap-3">
               <ExpressiveIconButton
                 variant="outlined"
@@ -728,7 +769,11 @@ export default function App() {
                 <ChevronLeft className="h-4 w-4" />
               </ExpressiveIconButton>
 
-              <div className="min-w-[164px] sm:min-w-[172px] text-center">
+              <div
+                aria-live="polite"
+                aria-atomic="true"
+                className="min-w-[164px] sm:min-w-[172px] text-center"
+              >
                 <p className="text-xs font-semibold text-[#F5F4F2]">{TILES[activeTile].label}</p>
                 <p className="font-mono text-[11px] text-[#A8A4A4] tabular-nums">
                   {`Screen ${activeTile + 1} of ${TILES.length}`}
@@ -746,6 +791,10 @@ export default function App() {
                 <ChevronRight className="h-4 w-4" />
               </ExpressiveIconButton>
             </div>
+          ) : (
+            <p className="sr-only" aria-live="polite" aria-atomic="true">
+              {`${TILES[activeTile].label}, Screen ${activeTile + 1} of ${TILES.length}`}
+            </p>
           )}
 
           {/* Layout-sized responsive wrapper: guarantees the entire watch fits cleanly on any mobile screen */}
@@ -775,6 +824,7 @@ export default function App() {
               verticalOverlay={verticalOverlay}
               renderTopSheet={() => (
                 <NotificationsDrawer
+                  active={notificationsOpen}
                   timeText={timeText}
                   notifications={state.notifications}
                   crownDelta={notificationsOpen ? crownDelta : IDLE_CROWN}
@@ -791,6 +841,7 @@ export default function App() {
               )}
               renderBottomSheet={() => (
                 <QuickSettingsShade
+                  active={quickSettingsOpen}
                   timeText={timeText}
                   settings={state.settings}
                   biometrics={state.liveBiometrics}
@@ -816,139 +867,146 @@ export default function App() {
               aodEnabled={state.settings.aodEnabled}
               panicActive={panicActive}
               overlayOpen={overlayOpen}
+              showLegend={false}
             >
               {/* Active Tile Content: 0 Home | 1 Emotions | 2 Routines | 3 Log | 4 Trends | 5 Panic Anchor */}
-              {activeTile === 0 && (
-                <WatchFaceTile
-                  now={now}
-                  latestMood={latestMood}
-                  biometrics={state.liveBiometrics}
-                  aodEnabled={state.settings.aodEnabled}
-                  unreadCount={unreadNotificationCount}
-                  isSyncing={isSyncing}
-                  onJumpTile={handleSelectTile}
-                  onLaunchPanic={launchVoicePanicAnchor}
-                  onOpenNotifications={handleOpenNotificationsDirect}
-                  onToggleCharging={handleToggleCharging}
-                  onHaptic={triggerHaptic}
-                />
-              )}
+              <div
+                className="relative h-full w-full"
+                inert={Boolean(activeStressAlert) || undefined}
+                aria-hidden={Boolean(activeStressAlert) || undefined}
+              >
+                {activeTile === 0 && (
+                  <WatchFaceTile
+                    now={now}
+                    latestMood={latestMood}
+                    biometrics={state.liveBiometrics}
+                    aodEnabled={state.settings.aodEnabled}
+                    unreadCount={unreadNotificationCount}
+                    isSyncing={isSyncing}
+                    onJumpTile={handleSelectTile}
+                    onLaunchPanic={launchVoicePanicAnchor}
+                    onOpenNotifications={handleOpenNotificationsDirect}
+                    onToggleCharging={handleToggleCharging}
+                    onHaptic={triggerHaptic}
+                  />
+                )}
 
-              {activeTile === 1 && (
-                <RulerGridTile
-                  timeText={timeText}
-                  preselectedTags={EMPTY_TAGS}
-                  onLogMood={handleRulerLogMood}
-                  onLaunchPanic={launchVoicePanicAnchor}
-                  onLaunchProtocol={handleLaunchProtocolDefault}
-                  onOpenMoodLog={handleOpenMoodLog}
-                  onSubViewChange={setHasSubView}
-                  onHaptic={triggerHaptic}
-                  backSignal={backSignal}
-                />
-              )}
+                {activeTile === 1 && (
+                  <RulerGridTile
+                    timeText={timeText}
+                    preselectedTags={EMPTY_TAGS}
+                    onLogMood={handleRulerLogMood}
+                    onLaunchPanic={launchVoicePanicAnchor}
+                    onLaunchProtocol={handleLaunchProtocolDefault}
+                    onOpenMoodLog={handleOpenMoodLog}
+                    onSubViewChange={setHasSubView}
+                    onHaptic={triggerHaptic}
+                    backSignal={backSignal}
+                  />
+                )}
 
-              {activeTile === 2 && (
-                <SomaticResetsTile
-                  timeText={timeText}
-                  biometrics={state.liveBiometrics}
-                  latestMood={latestMood}
-                  scheduledRoutines={state.scheduledRoutines}
-                  durationMin={state.settings.defaultResetMinutes}
-                  audioEnabled={state.settings.audioEnabled}
-                  externalSubView={somaticExternalSubView}
-                  onConsumeExternalSubView={handleConsumeExternalSubView}
-                  onChangeDuration={handleChangeResetDuration}
-                  onToggleAudio={handleToggleAudio}
-                  onLaunchPanic={launchVoicePanicAnchor}
-                  onCompleteReset={handleCompleteReset}
-                  onSaveGratitude={handleSaveGratitude}
-                  onAddRoutine={addScheduledRoutine}
-                  onToggleRoutine={toggleScheduledRoutine}
-                  onSubViewChange={setHasSubView}
-                  crownDelta={tileCrownDelta}
-                  onScrollReport={tileScrollReport}
-                  onHaptic={triggerHaptic}
-                  backSignal={backSignal}
-                />
-              )}
+                {activeTile === 2 && (
+                  <SomaticResetsTile
+                    timeText={timeText}
+                    biometrics={state.liveBiometrics}
+                    latestMood={latestMood}
+                    scheduledRoutines={state.scheduledRoutines}
+                    durationMin={state.settings.defaultResetMinutes}
+                    audioEnabled={state.settings.audioEnabled}
+                    externalSubView={somaticExternalSubView}
+                    onConsumeExternalSubView={handleConsumeExternalSubView}
+                    onChangeDuration={handleChangeResetDuration}
+                    onToggleAudio={handleToggleAudio}
+                    onLaunchPanic={launchVoicePanicAnchor}
+                    onCompleteReset={handleCompleteReset}
+                    onSaveGratitude={handleSaveGratitude}
+                    onAddRoutine={addScheduledRoutine}
+                    onToggleRoutine={toggleScheduledRoutine}
+                    onSubViewChange={setHasSubView}
+                    crownDelta={tileCrownDelta}
+                    onScrollReport={tileScrollReport}
+                    onHaptic={triggerHaptic}
+                    backSignal={backSignal}
+                  />
+                )}
 
-              {activeTile === 3 && (
-                <MoodLogTile
-                  timeText={timeText}
-                  moods={state.moods}
-                  gratitudes={state.gratitudes}
-                  onToggleTag={toggleTagOnMood}
-                  onDeleteMood={deleteMood}
-                  onDeleteGratitude={deleteGratitude}
-                  onJumpToEmotions={handleJumpToEmotions}
-                  onSyncNow={handleSyncWatch}
-                  isSyncing={isSyncing}
-                  onSubViewChange={setHasSubView}
-                  crownDelta={tileCrownDelta}
-                  onScrollReport={tileScrollReport}
-                  onHaptic={triggerHaptic}
-                  backSignal={backSignal}
-                  recentlyLoggedMood={recentlyLoggedMood}
-                  onConsumeRecentlyLogged={handleConsumeRecentlyLogged}
-                />
-              )}
+                {activeTile === 3 && (
+                  <MoodLogTile
+                    timeText={timeText}
+                    moods={state.moods}
+                    gratitudes={state.gratitudes}
+                    onToggleTag={toggleTagOnMood}
+                    onDeleteMood={deleteMood}
+                    onDeleteGratitude={deleteGratitude}
+                    onJumpToEmotions={handleJumpToEmotions}
+                    onSyncNow={handleSyncWatch}
+                    isSyncing={isSyncing}
+                    onSubViewChange={setHasSubView}
+                    crownDelta={tileCrownDelta}
+                    onScrollReport={tileScrollReport}
+                    onHaptic={triggerHaptic}
+                    backSignal={backSignal}
+                    recentlyLoggedMood={recentlyLoggedMood}
+                    onConsumeRecentlyLogged={handleConsumeRecentlyLogged}
+                  />
+                )}
 
-              {activeTile === 4 && (
-                <TrendsAnalyticsTile
-                  timeText={timeText}
-                  state={state}
-                  rangeDays={trendsRange}
-                  onChangeRange={setTrendsRange}
-                  onStartReset={handleStartReset3m}
-                  onOpenFullTherapistSheet={handleOpenTherapistSheetFromWatch}
-                  isSyncing={isSyncing}
-                  onSubViewChange={setHasSubView}
-                  crownDelta={tileCrownDelta}
-                  onScrollReport={tileScrollReport}
-                  onHaptic={triggerHaptic}
-                  backSignal={backSignal}
-                />
-              )}
+                {activeTile === 4 && (
+                  <TrendsAnalyticsTile
+                    timeText={timeText}
+                    state={state}
+                    rangeDays={trendsRange}
+                    onChangeRange={setTrendsRange}
+                    onStartReset={handleStartReset3m}
+                    onOpenFullTherapistSheet={handleOpenTherapistSheetFromWatch}
+                    isSyncing={isSyncing}
+                    onSubViewChange={setHasSubView}
+                    crownDelta={tileCrownDelta}
+                    onScrollReport={tileScrollReport}
+                    onHaptic={triggerHaptic}
+                    backSignal={backSignal}
+                  />
+                )}
 
-              {activeTile === 5 && (
-                <VoicePanicAnchorTile
-                  timeText={timeText}
-                  biometrics={state.liveBiometrics}
-                  audioEnabled={state.settings.audioEnabled}
-                  autoStartSeq={autoStartPanicSeq}
-                  onConsumeAutoStart={handleConsumeAutoStartPanic}
-                  onToggleAudio={handleToggleAudio}
-                  onCompleteReset={handleCompleteReset}
-                  onPanicStateChange={setPanicActive}
-                  onSubViewChange={setHasSubView}
-                  onHaptic={triggerHaptic}
-                  backSignal={backSignal}
-                />
-              )}
+                {activeTile === 5 && (
+                  <VoicePanicAnchorTile
+                    timeText={timeText}
+                    biometrics={state.liveBiometrics}
+                    audioEnabled={state.settings.audioEnabled}
+                    autoStartSeq={autoStartPanicSeq}
+                    onConsumeAutoStart={handleConsumeAutoStartPanic}
+                    onToggleAudio={handleToggleAudio}
+                    onCompleteReset={handleCompleteReset}
+                    onPanicStateChange={setPanicActive}
+                    onSubViewChange={setHasSubView}
+                    onHaptic={triggerHaptic}
+                    backSignal={backSignal}
+                  />
+                )}
 
-              {activeTile === 6 && (
-                <StepCounterTile
-                  timeText={timeText}
-                  steps={todaySteps}
-                  goal={10000}
-                  dailyBiometrics={state.dailyBiometrics}
-                  onAddSteps={handleAddSteps}
-                  onHaptic={triggerHaptic}
-                />
-              )}
+                {activeTile === 6 && (
+                  <StepCounterTile
+                    timeText={timeText}
+                    steps={todaySteps}
+                    goal={10000}
+                    dailyBiometrics={state.dailyBiometrics}
+                    onAddSteps={handleAddSteps}
+                    onHaptic={triggerHaptic}
+                  />
+                )}
 
-              {activeTile === 7 && (
-                <SleepTrackerTile
-                  timeText={timeText}
-                  sleepHours={state.liveBiometrics.sleepHours}
-                  deepPct={todayBio?.sleepDeepPct ?? 21}
-                  remPct={todayBio?.sleepRemPct ?? 24}
-                  goalHours={8}
-                  onUpdateSleep={updateTodaySleep}
-                  onHaptic={triggerHaptic}
-                />
-              )}
+                {activeTile === 7 && (
+                  <SleepTrackerTile
+                    timeText={timeText}
+                    sleepHours={state.liveBiometrics.sleepHours}
+                    deepPct={todayBio?.sleepDeepPct ?? 21}
+                    remPct={todayBio?.sleepRemPct ?? 24}
+                    goalHours={8}
+                    onUpdateSleep={updateTodaySleep}
+                    onHaptic={triggerHaptic}
+                  />
+                )}
+              </div>
 
               {activeStressAlert && (
                 <StressAlertOverlay
@@ -964,6 +1022,24 @@ export default function App() {
             </WatchChassis>
             </div>
           </div>
+
+          {/* Crisp Unscaled Hardware Cue Legend Below Watch (never shrinks to unreadably tiny text on phones) */}
+          {showHardwareLegend && (
+            <div className="relative z-10 mt-2.5 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 px-3 text-[11px] text-[#A8A4A4]">
+              <button
+                type="button"
+                onClick={handleSideButtonPress}
+                className="flex items-center gap-1.5 rounded-md px-1 py-0.5 text-[#E5E9E7] transition-colors hover:text-[#F0D57B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/75"
+              >
+                <Sun aria-hidden="true" className="h-3.5 w-3.5 text-[#F0D57B]" />
+                <span>2 o&apos;clock: Emotions</span>
+              </button>
+              <span aria-hidden="true" className="text-[#5A625F]">·</span>
+              <span>Swipe ← → Tiles</span>
+              <span aria-hidden="true" className="text-[#5A625F]">·</span>
+              <span>Swipe ↑ ↓ Edge</span>
+            </div>
+          )}
         </div>
 
         {/* Far-Right Anchored Companion Studio Panel (Desktop >= 920px) */}
@@ -997,6 +1073,7 @@ export default function App() {
         <div className="no-print fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-4">
           <button
             type="button"
+            tabIndex={-1}
             aria-label="Close Companion Studio Panel"
             onClick={handleCloseCompanion}
             className="absolute inset-0 bg-black/65 backdrop-blur-[2px]"

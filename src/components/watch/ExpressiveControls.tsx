@@ -160,7 +160,7 @@ export const ExpressiveButton: React.FC<ExpressiveButtonProps> = ({
   variant = 'filled',
   size = 'md',
   tone = 'dark',
-  selected = false,
+  selected,
   fullWidth = false,
   leadingIcon,
   trailingIcon,
@@ -176,8 +176,9 @@ export const ExpressiveButton: React.FC<ExpressiveButtonProps> = ({
   ...rest
 }) => {
   const prefersReducedMotion = useReducedMotion();
+  const isSelected = Boolean(selected);
   const dims = BUTTON_SIZES[size];
-  const palette = resolveButtonPalette(variant, selected, tone, {
+  const palette = resolveButtonPalette(variant, isSelected, tone, {
     accentColor,
     surfaceColor,
     borderColor,
@@ -188,8 +189,8 @@ export const ExpressiveButton: React.FC<ExpressiveButtonProps> = ({
       type={type}
       disabled={disabled}
       onClick={onClick}
-      aria-pressed={selected || undefined}
-      whileHover={disabled || prefersReducedMotion ? undefined : { scale: 1.025, filter: 'brightness(1.07)' }}
+      aria-pressed={selected !== undefined ? selected : undefined}
+      whileHover={disabled || prefersReducedMotion ? undefined : { scale: 1.025 }}
       whileTap={
         disabled || prefersReducedMotion
           ? undefined
@@ -199,7 +200,7 @@ export const ExpressiveButton: React.FC<ExpressiveButtonProps> = ({
             }
       }
       animate={{
-        borderRadius: selected ? dims.pressRadius : m3Shapes.pill,
+        borderRadius: isSelected ? dims.pressRadius : m3Shapes.pill,
         backgroundColor: palette.backgroundColor,
         color: palette.color,
         borderColor: palette.borderColor,
@@ -214,7 +215,7 @@ export const ExpressiveButton: React.FC<ExpressiveButtonProps> = ({
         width: fullWidth ? '100%' : undefined,
         ...style,
       }}
-      className={`inline-flex shrink-0 items-center justify-center border font-semibold leading-none whitespace-nowrap select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/60 disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center border font-semibold leading-none whitespace-nowrap select-none hover:brightness-[1.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/60 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:brightness-100 ${className}`}
       {...rest}
     >
       {leadingIcon && <span className="inline-flex shrink-0 items-center">{leadingIcon}</span>}
@@ -249,7 +250,7 @@ export interface ExpressiveIconButtonProps
 export const ExpressiveIconButton: React.FC<ExpressiveIconButtonProps> = ({
   variant = 'tonal',
   tone = 'dark',
-  toggled = false,
+  toggled,
   size = 40,
   ariaLabel,
   accentColor,
@@ -264,6 +265,7 @@ export const ExpressiveIconButton: React.FC<ExpressiveIconButtonProps> = ({
   ...rest
 }) => {
   const prefersReducedMotion = useReducedMotion();
+  const isToggled = Boolean(toggled);
   const squircleRadius = size <= 30 ? '9px' : size <= 38 ? '12px' : '14px';
 
   const palette = (() => {
@@ -276,7 +278,7 @@ export const ExpressiveIconButton: React.FC<ExpressiveIconButtonProps> = ({
     }
 
     if (tone === 'light') {
-      if (toggled) {
+      if (isToggled) {
         return { backgroundColor: '#047857', color: '#ffffff', borderColor: 'transparent' };
       }
       if (variant === 'outlined') {
@@ -285,7 +287,7 @@ export const ExpressiveIconButton: React.FC<ExpressiveIconButtonProps> = ({
       return { backgroundColor: '#f1f5f9', color: '#0f172a', borderColor: 'transparent' };
     }
 
-    if (toggled) {
+    if (isToggled) {
       return {
         backgroundColor: m3Colors.primaryContainer,
         color: m3Colors.primary,
@@ -326,10 +328,10 @@ export const ExpressiveIconButton: React.FC<ExpressiveIconButtonProps> = ({
     <motion.button
       type={type}
       aria-label={ariaLabel}
-      aria-pressed={toggled || undefined}
+      aria-pressed={toggled !== undefined ? toggled : undefined}
       disabled={disabled}
       onClick={onClick}
-      whileHover={disabled || prefersReducedMotion ? undefined : { scale: 1.06, filter: 'brightness(1.08)' }}
+      whileHover={disabled || prefersReducedMotion ? undefined : { scale: 1.06 }}
       whileTap={
         disabled || prefersReducedMotion
           ? undefined
@@ -339,7 +341,7 @@ export const ExpressiveIconButton: React.FC<ExpressiveIconButtonProps> = ({
             }
       }
       animate={{
-        borderRadius: toggled ? squircleRadius : m3Shapes.pill,
+        borderRadius: isToggled ? squircleRadius : m3Shapes.pill,
         backgroundColor: palette.backgroundColor,
         color: palette.color,
         borderColor: palette.borderColor,
@@ -350,7 +352,7 @@ export const ExpressiveIconButton: React.FC<ExpressiveIconButtonProps> = ({
         height: size,
         ...style,
       }}
-      className={`inline-flex shrink-0 items-center justify-center border select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/60 disabled:cursor-not-allowed disabled:opacity-45 ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center border select-none hover:brightness-[1.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/60 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:brightness-100 ${className}`}
       {...rest}
     >
       {children}
@@ -424,7 +426,7 @@ export const ExpressiveChip: React.FC<ExpressiveChipProps> = ({
       aria-pressed={selected}
       aria-label={ariaLabel}
       title={title}
-      whileHover={prefersReducedMotion ? undefined : { scale: 1.03, filter: 'brightness(1.06)' }}
+      whileHover={prefersReducedMotion ? undefined : { scale: 1.03 }}
       whileTap={
         prefersReducedMotion
           ? undefined
@@ -448,7 +450,7 @@ export const ExpressiveChip: React.FC<ExpressiveChipProps> = ({
         gap: dims.gap,
         ...style,
       }}
-      className={`inline-flex shrink-0 items-center justify-center border font-semibold leading-none whitespace-nowrap select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/60 ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center border font-semibold leading-none whitespace-nowrap select-none hover:brightness-[1.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/60 ${className}`}
     >
       {selected && showCheckOnSelect ? (
         <motion.span

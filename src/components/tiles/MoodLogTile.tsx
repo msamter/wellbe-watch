@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   Activity,
   ArrowLeft,
@@ -95,6 +95,7 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
   recentlyLoggedMood = null,
   onConsumeRecentlyLogged,
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const [filter, setFilter] = useState<LogFilter>('all');
   const [filterSeq, setFilterSeq] = useState(0);
   const [selectedMoodId, setSelectedMoodId] = useState<string | null>(null);
@@ -478,9 +479,9 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
             {isSyncing ? (
               <motion.div
                 key="timeline-skeletons"
-                initial={{ opacity: 0 }}
+                initial={prefersReducedMotion ? false : { opacity: 0 }}
                 animate={{ opacity: 1 }}
-                exit={{ opacity: 0, scale: 0.97 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
                 transition={m3Springs.defaultEffects}
                 className="flex flex-col gap-2"
               >
@@ -491,9 +492,9 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
             ) : timeline.length === 0 ? (
               <motion.div
                 key="timeline-empty"
-                initial={{ opacity: 0, y: 12, scale: 0.96 }}
+                initial={prefersReducedMotion ? false : { opacity: 0, y: 12, scale: 0.96 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                transition={m3Springs.defaultSpatial}
+                transition={prefersReducedMotion ? m3Springs.defaultEffects : m3Springs.defaultSpatial}
                 className="rounded-[20px] border border-[#2B312F] bg-[#181C1B] p-4 text-center"
               >
                 <Sparkles className="mx-auto h-5 w-5 text-[#63D4A3]" />
@@ -510,7 +511,7 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
                 className="flex flex-col gap-2"
               >
                 {timeline.map((item, idx) => {
-                  const staggerDelay = Math.min(idx * 0.04, 0.24);
+                  const staggerDelay = prefersReducedMotion ? 0 : Math.min(idx * 0.04, 0.24);
 
                   if (item.kind === 'gratitude') {
                     const g = item.entry;
@@ -518,15 +519,19 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
                       <motion.button
                         key={item.id}
                         type="button"
-                        initial={{ opacity: 0, y: 14, scale: 0.96 }}
+                        initial={prefersReducedMotion ? false : { opacity: 0, y: 14, scale: 0.96 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
-                        whileTap={{ scale: 0.96 }}
-                        transition={{ ...m3Springs.defaultSpatial, delay: staggerDelay }}
+                        whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+                        transition={
+                          prefersReducedMotion
+                            ? m3Springs.defaultEffects
+                            : { ...m3Springs.defaultSpatial, delay: staggerDelay }
+                        }
                         onClick={() => {
                           onHaptic('#63D4A3');
                           setSelectedGratitudeId(g.id);
                         }}
-                        className="flex w-full flex-col gap-1 rounded-[18px] border border-[#2A4D3D]/80 bg-[#15221C] px-3 py-2.5 text-left transition-colors hover:bg-[#192A22]"
+                        className="flex w-full flex-col gap-1 rounded-[18px] border border-[#2A4D3D]/80 bg-[#15221C] px-3 py-2.5 text-left transition-colors hover:bg-[#192A22] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/75"
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#63D4A3]">
@@ -552,7 +557,9 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
                       key={item.id}
                       type="button"
                       initial={
-                        isJustLogged
+                        prefersReducedMotion
+                          ? false
+                          : isJustLogged
                           ? { opacity: 0, y: -16, scale: 0.92 }
                           : { opacity: 0, y: 14, scale: 0.96 }
                       }
@@ -565,19 +572,23 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
                           ? `0 0 22px ${theme.accent}4D, inset 0 0 14px ${theme.accent}1F`
                           : '0 0 0px rgba(0,0,0,0)',
                       }}
-                      whileTap={{ scale: 0.96 }}
-                      transition={{
-                        ...m3Springs.defaultSpatial,
-                        delay: isJustLogged ? 0.02 : staggerDelay,
-                      }}
+                      whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+                      transition={
+                        prefersReducedMotion
+                          ? m3Springs.defaultEffects
+                          : {
+                              ...m3Springs.defaultSpatial,
+                              delay: isJustLogged ? 0.02 : staggerDelay,
+                            }
+                      }
                       onClick={() => {
                         onHaptic(theme.accent);
                         setSelectedMoodId(m.id);
                       }}
-                      className="relative flex w-full items-center justify-between gap-2 overflow-hidden rounded-[18px] border bg-[#181C1B] px-3 py-2.5 text-left transition-colors hover:bg-[#202523]"
+                      className="relative flex w-full items-center justify-between gap-2 overflow-hidden rounded-[18px] border bg-[#181C1B] px-3 py-2.5 text-left transition-colors hover:bg-[#202523] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/75"
                     >
                       {/* Color-matched shimmer wave sweeping across the freshly logged row */}
-                      {isJustLogged && (
+                      {isJustLogged && !prefersReducedMotion && (
                         <motion.span
                           aria-hidden="true"
                           className="pointer-events-none absolute inset-y-0 w-20 -skew-x-12"
@@ -593,9 +604,13 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
                       <div className="relative z-10 flex min-w-0 items-center gap-2.5">
                         {/* M3 Expressive 8-Point Scalloped Organic Cookie Avatar */}
                         <motion.span
-                          initial={isJustLogged ? { scale: 0.45, rotate: -35 } : false}
+                          initial={
+                            isJustLogged && !prefersReducedMotion ? { scale: 0.45, rotate: -35 } : false
+                          }
                           animate={{ scale: 1, rotate: 0 }}
-                          transition={m3Springs.fastSpatial}
+                          transition={
+                            prefersReducedMotion ? m3Springs.defaultEffects : m3Springs.fastSpatial
+                          }
                           className="grid h-8 w-8 shrink-0 place-items-center"
                           style={{
                             clipPath: m3Shapes.cookie8,

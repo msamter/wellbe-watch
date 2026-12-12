@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -37,6 +37,7 @@ import {
   WatchCaseFinish,
 } from '../../types';
 import { m3Shapes } from '../../styles/m3Tokens';
+import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { CurvedTimeText, WearScrollColumn, formatRelativeTime } from './WearPrimitives';
 import {
   ExpressiveButton,
@@ -51,6 +52,7 @@ import {
  * ========================================================================== */
 
 interface QuickSettingsShadeProps {
+  active?: boolean;
   timeText: string;
   settings: AppSettings;
   biometrics: LiveBiometrics;
@@ -85,6 +87,7 @@ const VOICE_OPTIONS: { id: AnchorVoicePreset; label: string }[] = [
 ];
 
 export const QuickSettingsShade: React.FC<QuickSettingsShadeProps> = ({
+  active = true,
   timeText,
   settings,
   biometrics,
@@ -96,6 +99,8 @@ export const QuickSettingsShade: React.FC<QuickSettingsShadeProps> = ({
   onClose,
   onHaptic,
 }) => {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, active);
   const [expanded, setExpanded] = useState<PixelSettingsSection | null>(null);
   const brightnessPct = settings.brightnessPct ?? 80;
   const wifiEnabled = settings.wifiEnabled ?? true;
@@ -240,7 +245,14 @@ export const QuickSettingsShade: React.FC<QuickSettingsShadeProps> = ({
   ];
 
   return (
-    <div className="relative flex h-full w-full flex-col bg-[#101312]">
+    <div
+      ref={dialogRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Pixel Watch Settings"
+      className="relative flex h-full w-full flex-col bg-[#101312] focus:outline-none"
+    >
       <CurvedTimeText timeText={timeText} label="Wear OS 5" />
 
       <WearScrollColumn
@@ -595,6 +607,7 @@ export const QuickSettingsShade: React.FC<QuickSettingsShadeProps> = ({
  * ========================================================================== */
 
 interface NotificationsDrawerProps {
+  active?: boolean;
   timeText: string;
   notifications: StressAlertItem[];
   crownDelta: { seq: number; delta: number };
@@ -610,6 +623,7 @@ interface NotificationsDrawerProps {
 }
 
 export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
+  active = true,
   timeText,
   notifications,
   crownDelta,
@@ -623,6 +637,8 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   onClose,
   onHaptic,
 }) => {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, active);
   const activeNotifications = notifications.filter((n) => !n.dismissed);
 
   const handleAction = (n: StressAlertItem) => {
@@ -685,7 +701,14 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   };
 
   return (
-    <div className="relative flex h-full w-full flex-col bg-[#101312]">
+    <div
+      ref={dialogRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-label="WELLBE+ Notifications"
+      className="relative flex h-full w-full flex-col bg-[#101312] focus:outline-none"
+    >
       <CurvedTimeText timeText={timeText} label="Notifications" />
 
       <WearScrollColumn
@@ -749,15 +772,16 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                           </span>
                           <ExpressiveIconButton
                             variant="standard"
-                            size={22}
+                            size={28}
                             ariaLabel={`Dismiss ${n.title}`}
                             accentColor="#9CA3A0"
+                            className="-my-1 -mr-1"
                             onClick={() => {
                               onHaptic();
                               onDismissNotification(n.id);
                             }}
                           >
-                            <X className="h-3 w-3" />
+                            <X className="h-3.5 w-3.5" />
                           </ExpressiveIconButton>
                         </div>
                       </div>
@@ -826,12 +850,17 @@ export const StressAlertOverlay: React.FC<StressAlertOverlayProps> = ({
   onOpenGrid,
   onDismiss,
 }) => {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(dialogRef, true);
+
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       role="alertdialog"
       aria-modal="true"
       aria-label="Elevated Body-Response Alert"
-      className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#141212]/96 px-9 text-center backdrop-blur-md"
+      className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#141212]/96 px-9 text-center backdrop-blur-md focus:outline-none"
     >
       {/* Perimeter Terracotta Pulse Ring */}
       <div

@@ -221,15 +221,27 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
         <WearScrollColumn
           crownDelta={crownDelta}
           onScrollReport={onScrollReport}
-          paddingTopClass="pt-[46px]"
-          paddingBottomClass="pb-[76px]"
+          paddingTopClass="pt-[48px]"
+          paddingBottomClass="pb-[80px]"
         >
-          <div className="flex flex-col gap-2.5">
-            <div className="text-center">
+          <div className="mx-auto flex w-full max-w-[300px] flex-col gap-2.5">
+            <div className="flex flex-col items-center text-center">
               <p className="text-[13px] font-bold text-[#F4F6F5]">Therapist Digest ({rangeDays}D)</p>
               <p className="font-mono text-[10.5px] text-[#9CA3A0] tabular-nums">
                 {`${summary.totalMoods} logs · ${summary.resetsCompleted} resets · ${summary.gratitudeCount} gratitudes`}
               </p>
+              <ExpressiveButton
+                variant="outlined"
+                size="xs"
+                leadingIcon={<ArrowLeft className="h-3.5 w-3.5" />}
+                className="mt-2"
+                onClick={() => {
+                  onHaptic();
+                  setShowDigest(false);
+                }}
+              >
+                Back to Trends
+              </ExpressiveButton>
             </div>
 
             <div className="rounded-[20px] border border-[#2B312F] bg-[#181C1B] p-3">
@@ -263,19 +275,6 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                 {`Avg HR drop during resets: −${summary.avgResetHrDrop} bpm (${summary.calmerRatePct}% calmer).`}
               </p>
             </div>
-
-            <ExpressiveButton
-              variant="outlined"
-              size="xs"
-              leadingIcon={<ArrowLeft className="h-3.5 w-3.5" />}
-              className="mx-auto"
-              onClick={() => {
-                onHaptic();
-                setShowDigest(false);
-              }}
-            >
-              Back to Trends
-            </ExpressiveButton>
           </div>
         </WearScrollColumn>
 
@@ -497,7 +496,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                     x="4"
                     y={y + 3}
                     fill="#9CA3A0"
-                    fontSize="8"
+                    fontSize="8.5"
                     className="font-mono"
                   >
                     {5 - idx}
@@ -835,7 +834,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
               {[12, 44, 76].map((y, idx) => (
                 <g key={y}>
                   <line x1="22" y1={y} x2="218" y2={y} stroke="#242A27" strokeWidth="1" />
-                  <text x="18" y={y + 3} textAnchor="end" fill="#9CA3A0" fontSize="7.5" className="font-mono">
+                  <text x="18" y={y + 3} textAnchor="end" fill="#9CA3A0" fontSize="8.5" className="font-mono">
                     {mindBodyMetric === 'sleep'
                       ? idx === 0
                         ? '10h'
@@ -848,7 +847,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                       ? '7k'
                       : '3k'}
                   </text>
-                  <text x="224" y={y + 3} fill="#9CA3A0" fontSize="7.5" className="font-mono">
+                  <text x="224" y={y + 3} fill="#9CA3A0" fontSize="8.5" className="font-mono">
                     {idx === 0 ? '5' : idx === 1 ? '3' : '1'}
                   </text>
                 </g>
@@ -880,7 +879,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                       y="93"
                       textAnchor="middle"
                       fill={pt.isToday ? '#63D4A3' : '#9CA3A0'}
-                      fontSize="8"
+                      fontSize="8.5"
                       fontWeight={pt.isToday ? '700' : '500'}
                     >
                       {pt.label}

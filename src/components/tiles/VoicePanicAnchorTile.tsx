@@ -368,7 +368,7 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
             <span className="mt-1.5 text-[13px] font-bold leading-none text-[#F4F6F5]">
               Start Anchor
             </span>
-            <span className="mt-1 text-[8.5px] font-semibold uppercase tracking-[0.14em] text-[#9CA3A0]">
+            <span className="mt-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-[#9CA3A0]">
               Tap to Begin
             </span>
           </button>
@@ -392,8 +392,8 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
                   startSession(s.step - 1);
                 }}
               >
-                <span className="font-mono text-[8.5px] font-bold text-[#63D4A3]">0{s.step}</span>
-                <span className="mt-0.5 max-w-full truncate text-[7.5px] font-medium text-[#D1D6D4]">
+                <span className="font-mono text-[9px] font-bold text-[#63D4A3]">0{s.step}</span>
+                <span className="mt-0.5 max-w-full truncate text-[8.5px] font-medium text-[#D1D6D4]">
                   {s.headline.split(' ')[0]}
                 </span>
               </ExpressiveSegmentButton>
@@ -456,7 +456,7 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
           <p
             aria-live="polite"
             aria-atomic="true"
-            className="font-mono text-[8.5px] font-semibold uppercase tracking-[0.12em] text-[#63D4A3] leading-none tabular-nums"
+            className="font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-[#63D4A3] leading-none tabular-nums"
           >
             {`Stage ${stage.step}/4 · ${stage.headline}`}
           </p>
@@ -496,7 +496,7 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
 
           <ExpressiveIconButton
             variant="outlined"
-            size={30}
+            size={34}
             ariaLabel="Stop Voice Panic Anchor"
             onClick={() => {
               onHaptic();
@@ -552,7 +552,7 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
             <span className="mt-0.5 font-mono text-[34px] font-bold leading-none text-[#F4F6F5] tabular-nums">
               {countdown}
             </span>
-            <span className="mt-1 text-[7.5px] font-medium text-[#9CA3A0]">
+            <span className="mt-1 text-[8.5px] font-medium text-[#9CA3A0]">
               4 · 4 · 6 pace
             </span>
           </div>
@@ -578,7 +578,7 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
         </div>
       </div>
 
-      {/* Interactive 4-Stage Grounding Stepper Dots (26x26px touch hit zones with sleek 5px visual dots) */}
+      {/* Interactive 4-Stage Grounding Stepper Dots (36x36px touch hit zones with sleek 5px visual dots) */}
       <div className="relative z-10 flex flex-col items-center gap-1">
         {voiceError && audioEnabled && (
           <p role="status" aria-live="polite" className="text-[8.5px] font-medium text-[#E89B8C]">
@@ -600,7 +600,7 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
                 }}
                 aria-label={`Jump to stage ${s.step}: ${s.headline}`}
                 aria-current={active ? 'step' : undefined}
-                className="group -my-[9px] flex h-[26px] min-w-[26px] items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80"
+                className="group -my-[13px] flex h-[36px] min-w-[36px] items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80"
               >
                 <span
                   aria-hidden="true"

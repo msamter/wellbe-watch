@@ -193,13 +193,13 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
           key={`scroll-mood-${selectedMood.id}`}
           crownDelta={crownDelta}
           onScrollReport={onScrollReport}
-          paddingTopClass="pt-[46px]"
-          paddingBottomClass="pb-[56px]"
+          paddingTopClass="pt-[54px]"
+          paddingBottomClass="pb-[64px]"
         >
           <div className="flex flex-col gap-2.5">
             {/* Emotion Header Card */}
             <div
-              className="rounded-[20px] border p-3.5 text-center"
+              className="mx-auto w-full max-w-[254px] rounded-[20px] border p-3.5 text-center"
               style={{
                 backgroundColor: theme.surface,
                 borderColor: theme.border,
@@ -282,7 +282,7 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
             </div>
 
             {/* Actions: Back & Delete */}
-            <div className="grid grid-cols-2 gap-2 pt-0.5">
+            <div className="mx-auto grid w-full max-w-[254px] grid-cols-2 gap-2 pt-0.5">
               <ExpressiveButton
                 variant="outlined"
                 size="sm"
@@ -330,11 +330,11 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
           key={`scroll-gratitude-${selectedGratitude.id}`}
           crownDelta={crownDelta}
           onScrollReport={onScrollReport}
-          paddingTopClass="pt-[46px]"
-          paddingBottomClass="pb-[56px]"
+          paddingTopClass="pt-[54px]"
+          paddingBottomClass="pb-[64px]"
         >
           <div className="flex flex-col gap-3">
-            <div className="rounded-[20px] border border-[#2A4D3D] bg-[#15221C] p-3.5 text-center">
+            <div className="mx-auto w-full max-w-[254px] rounded-[20px] border border-[#2A4D3D] bg-[#15221C] p-3.5 text-center">
               <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-[#63D4A3]/15 text-[#63D4A3]">
                 <Heart className="h-4 w-4" />
               </div>
@@ -349,7 +349,7 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="mx-auto grid w-full max-w-[254px] grid-cols-2 gap-2">
               <ExpressiveButton
                 variant="outlined"
                 size="sm"

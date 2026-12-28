@@ -266,6 +266,7 @@ export const SomaticResetsTile: React.FC<SomaticResetsTileProps> = ({
   if (subView.type === 'gratitude') {
     return (
       <GratitudeCaptureView
+        timeText={timeText}
         activeEmotion={activeEmotion}
         durationMin={durationMin}
         audioEnabled={audioEnabled}
@@ -353,7 +354,7 @@ export const SomaticResetsTile: React.FC<SomaticResetsTileProps> = ({
           >
             <div className="flex items-center gap-1.5 text-[10.5px] font-semibold" style={{ color: adaptive.accent }}>
               <ActiveIcon className="h-3.5 w-3.5 shrink-0" />
-              <span>{`Active check-in: ${activeEmotion} ·`}</span>
+              <span>{`Active check-in: ${activeEmotion}`}</span>
             </div>
             <p
               className="mt-1 text-[11.5px] font-bold leading-snug"
@@ -619,6 +620,7 @@ export const SomaticResetsTile: React.FC<SomaticResetsTileProps> = ({
  * Gratitude Capture View — Exact Match to Companion Video (00:08 - 00:09)
  * ==========================================================================*/
 interface GratitudeCaptureViewProps {
+  timeText: string;
   activeEmotion: string;
   durationMin: number;
   audioEnabled: boolean;
@@ -630,6 +632,7 @@ interface GratitudeCaptureViewProps {
 }
 
 const GratitudeCaptureView: React.FC<GratitudeCaptureViewProps> = ({
+  timeText,
   activeEmotion,
   durationMin,
   audioEnabled,
@@ -681,24 +684,26 @@ const GratitudeCaptureView: React.FC<GratitudeCaptureViewProps> = ({
 
   return (
     <div className="animate-radial-reveal relative h-full w-full bg-[#121514]">
+      <CurvedTimeText timeText={timeText} label="Gratitude" />
+
       <WearScrollColumn
         crownDelta={crownDelta}
         onScrollReport={onScrollReport}
-        paddingTopClass="pt-[34px]"
+        paddingTopClass="pt-[46px]"
         paddingBottomClass="pb-[76px]"
       >
-        <div className="flex flex-col gap-2.5 text-left">
-          {/* Header Row: For [Emotion] · X min / Gratitude Capture + Close */}
-          <div className="flex items-start justify-between gap-2 px-1">
-            <div>
-              <p className="font-mono text-[9.5px] text-[#9CA3A0] tabular-nums">
+        <div className="mx-auto flex w-full max-w-[292px] flex-col gap-2 text-left">
+          {/* Header Row: Circular-safe centered header so title & Close (X) stay cleanly inside the bezel */}
+          <div className="mx-auto flex w-full max-w-[224px] items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="truncate font-mono text-[9.5px] text-[#9CA3A0] tabular-nums">
                 {`For ${activeEmotion} · ${durationMin} min`}
               </p>
-              <h3 className="text-[14px] font-bold text-[#F4F6F5]">Gratitude Capture</h3>
+              <h3 className="truncate text-[13.5px] font-bold text-[#F4F6F5]">Gratitude Capture</h3>
             </div>
             <ExpressiveIconButton
               variant="outlined"
-              size={28}
+              size={32}
               ariaLabel="Close Gratitude Capture"
               onClick={() => {
                 onHaptic();
@@ -710,10 +715,10 @@ const GratitudeCaptureView: React.FC<GratitudeCaptureViewProps> = ({
           </div>
 
           {/* Soothing Sanctuary Ambient Audio Bar */}
-          <SanctuaryAudioBar autoPlay={audioEnabled} audioEnabled={audioEnabled} onHaptic={onHaptic} />
+          <SanctuaryAudioBar autoPlay={audioEnabled} audioEnabled={audioEnabled} compact onHaptic={onHaptic} />
 
           {/* Companion Prompt Copy */}
-          <p className="px-0.5 text-[10px] leading-snug text-[#D1D6D4]">
+          <p className="px-0.5 text-[9.5px] leading-snug text-[#D1D6D4]">
             Capture one concrete moment, person, or steady anchor from today. Saving adds a
             Grateful entry directly to your Mood Log.
           </p>
@@ -723,11 +728,11 @@ const GratitudeCaptureView: React.FC<GratitudeCaptureViewProps> = ({
             id="gratitude-note-input"
             aria-label="Gratitude note"
             data-no-swipe
-            rows={3}
+            rows={2}
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="Today I'm grateful for..."
-            className="w-full resize-none rounded-[16px] border border-[#2E3532] bg-[#0F1211] p-2.5 text-[11.5px] leading-snug text-[#F4F6F5] placeholder-[#7B8480] focus:border-[#63D4A3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/65"
+            className="w-full resize-none rounded-[16px] border border-[#2E3532] bg-[#0F1211] p-2 text-[11.5px] leading-snug text-[#F4F6F5] placeholder-[#7B8480] focus:border-[#63D4A3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/65"
           />
 
           {/* Watch-Friendly Voice Dictation + Quick Anchor Chips */}
@@ -742,7 +747,7 @@ const GratitudeCaptureView: React.FC<GratitudeCaptureViewProps> = ({
             <span className="text-[9.5px] text-[#9CA3A0]">or tap anchor:</span>
           </div>
 
-          <div className="flex flex-wrap gap-1">
+          <div className="mx-auto flex w-full max-w-[266px] flex-wrap justify-center gap-1">
             {GRATITUDE_QUICK_CHIPS.map((chip) => {
               const isSelected = selectedTag === chip && text.length > 0;
               return (
@@ -821,15 +826,15 @@ const NewRoutineView: React.FC<NewRoutineViewProps> = ({
       <WearScrollColumn
         crownDelta={crownDelta}
         onScrollReport={onScrollReport}
-        paddingTopClass="pt-[46px]"
-        paddingBottomClass="pb-[76px]"
+        paddingTopClass="pt-[48px]"
+        paddingBottomClass="pb-[84px]"
       >
-        <div className="flex flex-col gap-2.5 text-left">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-[12px] font-bold text-[#F4F6F5]">Create Routine</span>
+        <div className="mx-auto flex w-full max-w-[296px] flex-col gap-2.5 text-left">
+          <div className="mx-auto flex w-full max-w-[224px] items-center justify-between gap-2">
+            <span className="truncate text-[12px] font-bold text-[#F4F6F5]">Create Routine</span>
             <ExpressiveIconButton
               variant="outlined"
-              size={28}
+              size={32}
               ariaLabel="Cancel new routine"
               onClick={() => {
                 onHaptic();
@@ -891,14 +896,16 @@ const NewRoutineView: React.FC<NewRoutineViewProps> = ({
                     idleBorder="#2E3532"
                     selectedRadius="11px"
                     idleRadius="16px"
-                    className="w-full justify-between px-2.5 py-1.5 text-left text-[10.5px]"
+                    className="w-full justify-between gap-2 px-2.5 py-1.5 text-left text-[10.5px]"
                     onClick={() => {
                       onHaptic();
                       setProtocolId(p.id);
                     }}
                   >
-                    <span>{p.name}</span>
-                    <span className="text-[9px] font-normal opacity-80">{p.shortSubtitle}</span>
+                    <span className="min-w-0 truncate">{p.name}</span>
+                    <span className="shrink-0 text-[9px] font-normal opacity-80">
+                      {p.shortSubtitle}
+                    </span>
                   </ExpressiveSegmentButton>
                 );
               })}
@@ -1216,10 +1223,10 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
           {titleOverride || protocol.name}
         </h3>
         <p className="mt-1 font-mono text-[11.5px] text-[#D1D6D4] tabular-nums">
-          {`HR ${sessionStartHr} → ${liveHr} bpm · HRV ${liveHrv}ms`}
+          {`HR ${sessionStartHr} → ${liveHr} bpm · HRV ${liveHrv} ms`}
         </p>
 
-        <p className="mt-4 text-[11px] font-medium text-[#9CA3A0]">How does your body feel?</p>
+        <p className="mt-3.5 text-[11px] font-medium text-[#9CA3A0]">How does your body feel?</p>
         <div className="mt-2.5 flex w-full max-w-[244px] flex-col gap-2">
           <ExpressiveButton
             variant="filled"
@@ -1259,6 +1266,18 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
               Extend +1m
             </ExpressiveButton>
           </div>
+          <ExpressiveButton
+            variant="text"
+            size="xs"
+            className="mx-auto text-[#9CA3A0]"
+            onClick={() => {
+              onHaptic();
+              stopSanctuaryAudio();
+              onExit();
+            }}
+          >
+            Exit without saving
+          </ExpressiveButton>
         </div>
       </div>
     );
@@ -1369,7 +1388,7 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
           {hrDrop > 0 && <span className="text-[#63D4A3]">{` (−${hrDrop})`}</span>}
           {' · HRV '}
           <MicroRollNumber value={liveHrv} />
-          <span>ms</span>
+          <span> ms</span>
         </div>
 
         <div className="flex items-center gap-2">

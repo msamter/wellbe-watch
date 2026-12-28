@@ -32,27 +32,34 @@ export function formatSleepHours(hours: number): string {
 interface CurvedTimeTextProps {
   timeText: string;
   label?: string;
+  radius?: number;
 }
 
-export const CurvedTimeText: React.FC<CurvedTimeTextProps> = ({ timeText, label }) => {
+export const CurvedTimeText: React.FC<CurvedTimeTextProps> = ({
+  timeText,
+  label,
+  radius = 190,
+}) => {
   const pathId = useId();
+  const halfAngle = (32 * Math.PI) / 180;
+  const x1 = (206 - radius * Math.sin(halfAngle)).toFixed(1);
+  const x2 = (206 + radius * Math.sin(halfAngle)).toFixed(1);
+  const y = (206 - radius * Math.cos(halfAngle)).toFixed(1);
+  const arcPath = `M ${x1} ${y} A ${radius} ${radius} 0 0 1 ${x2} ${y}`;
+
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center">
       <span className="sr-only">{label ? `${label}, ${timeText}` : timeText}</span>
       <svg
         width="412"
-        height="62"
-        viewBox="0 0 412 62"
+        height="72"
+        viewBox="0 0 412 72"
         aria-hidden="true"
         className="overflow-visible"
       >
         <defs>
-          {/* Top circular arc centered at (206, 206), radius 190 */}
-          <path
-            id={pathId}
-            d="M 106 44 A 190 190 0 0 1 306 44"
-            fill="none"
-          />
+          {/* Top circular arc centered at (206, 206) */}
+          <path id={pathId} d={arcPath} fill="none" />
         </defs>
         <text
           fill="rgba(241,245,249,0.88)"
@@ -151,6 +158,17 @@ export const CurvedEdgeArc: React.FC<CurvedEdgeArcProps> = ({
  * WearScrollColumn: Wear OS ScalingLazyColumn-inspired vertically scrollable circular container.
  * Supports external rotary crown delta signals and reports scroll progress for the curved right-arc scrollbar.
  */
+function hexWithAlpha(hex: string, alpha: number): string {
+  const clean = hex.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(clean)) {
+    const r = parseInt(clean.slice(1, 3), 16);
+    const g = parseInt(clean.slice(3, 5), 16);
+    const b = parseInt(clean.slice(5, 7), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  return clean;
+}
+
 interface WearScrollColumnProps {
   children: React.ReactNode;
   className?: string;
@@ -159,6 +177,7 @@ interface WearScrollColumnProps {
   paddingBottomClass?: string;
   paddingTopClass?: string;
   resetScrollKey?: string | number;
+  fadeColor?: string;
 }
 
 export const WearScrollColumn: React.FC<WearScrollColumnProps> = ({
@@ -169,6 +188,7 @@ export const WearScrollColumn: React.FC<WearScrollColumnProps> = ({
   paddingBottomClass = 'pb-[76px]',
   paddingTopClass = 'pt-[42px]',
   resetScrollKey,
+  fadeColor = '#121514',
 }) => {
   const prefersReducedMotion = useReducedMotion();
   const prefersReducedMotionRef = useRef(Boolean(prefersReducedMotion));
@@ -423,11 +443,23 @@ export const WearScrollColumn: React.FC<WearScrollColumnProps> = ({
       {/* Hardware-accelerated non-scrolling top & bottom circular fade vignettes */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 z-10 h-11 bg-gradient-to-b from-[#121514] via-[#121514]/75 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[50px]"
+        style={{
+          background: `linear-gradient(to bottom, ${fadeColor} 0%, ${fadeColor} 46%, ${hexWithAlpha(
+            fadeColor,
+            0.8
+          )} 74%, ${hexWithAlpha(fadeColor, 0)} 100%)`,
+        }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-12 bg-gradient-to-t from-[#121514] via-[#121514]/75 to-transparent"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[54px]"
+        style={{
+          background: `linear-gradient(to top, ${fadeColor} 0%, ${fadeColor} 40%, ${hexWithAlpha(
+            fadeColor,
+            0.8
+          )} 72%, ${hexWithAlpha(fadeColor, 0)} 100%)`,
+        }}
       />
     </div>
   );
@@ -548,7 +580,10 @@ interface MicroRollNumberProps {
 export const MicroRollNumber: React.FC<MicroRollNumberProps> = ({ value, className = '' }) => {
   const str = String(value);
   return (
-    <span className={`inline-block overflow-hidden align-baseline tabular-nums ${className}`}>
+    <span
+      className={`inline-block align-baseline tabular-nums ${className}`}
+      style={{ clipPath: 'inset(-1px -2px)' }}
+    >
       <span key={str} className="animate-micro-roll inline-block">
         {str}
       </span>

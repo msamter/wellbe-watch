@@ -59,7 +59,7 @@ export const SanctuaryAudioBar: React.FC<SanctuaryAudioBarProps> = ({
         <ExpressiveIconButton
           variant="tonal"
           toggled={playing}
-          size={28}
+          size={compact ? 32 : 36}
           onClick={() => {
             onHaptic();
             setPlaying((p) => !p);
@@ -82,7 +82,9 @@ export const SanctuaryAudioBar: React.FC<SanctuaryAudioBarProps> = ({
             />
           </div>
           <p className="truncate text-[9px] text-[#9CA3A0]">
-            {`Piano, Harp & Strings · ${playing ? 'Playing' : 'Paused'}`}
+            {compact
+              ? `Sanctuary · ${playing ? 'Playing' : 'Paused'}`
+              : `Piano & Harp · ${playing ? 'Playing' : 'Paused'}`}
           </p>
         </div>
       </div>
@@ -98,7 +100,7 @@ export const SanctuaryAudioBar: React.FC<SanctuaryAudioBarProps> = ({
           onChange={(e) => setVolume(Number(e.target.value))}
           aria-label="Sanctuary audio volume"
           aria-valuetext={`${Math.round(volume * 100)} percent`}
-          className={`studio-slider cursor-pointer py-2 ${compact ? 'w-12' : 'w-14'}`}
+          className={`studio-slider cursor-pointer py-2 ${compact ? 'w-14' : 'w-16'}`}
         />
       </div>
     </div>

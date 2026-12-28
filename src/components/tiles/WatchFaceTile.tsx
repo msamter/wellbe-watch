@@ -301,7 +301,9 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
                 HR <MicroRollNumber value={biometrics.hr} className="text-[#E5E9E7]" /> bpm
               </span>
               <span aria-hidden="true">·</span>
-              <span className="capitalize">cEDA {biometrics.cedaLevel}</span>
+              <span>
+                cEDA <span className="capitalize">{biometrics.cedaLevel}</span>
+              </span>
             </>
           )}
         </div>
@@ -376,7 +378,7 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
           surfaceColor="#1C211F"
           borderColor="#343B38"
           accentColor="#E8C96D"
-          className="absolute bottom-[14px] right-[92px] z-20"
+          className="absolute bottom-[52px] right-[76px] z-20"
           title="Swipe down from Home for WELLBE+ notifications"
         >
           <Bell className="h-3.5 w-3.5" />

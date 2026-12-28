@@ -66,11 +66,12 @@ const EMOTION_ICONS: Record<EmotionIconKey, React.ComponentType<{ className?: st
   target: Target,
 };
 
-const CENTER = 206;
-const OUTER_CIRCLE_SIZE = 80;
-const OUTER_RING_RADIUS = 161.5;
-const INNER_CIRCLE_SIZE = 94;
-const INNER_RING_RADIUS = 69;
+const CENTER_X = 206;
+const CENTER_Y = 198;
+const OUTER_CIRCLE_SIZE = 76;
+const OUTER_RING_RADIUS = 153;
+const INNER_CIRCLE_SIZE = 88;
+const INNER_RING_RADIUS = 66;
 
 const SELECTED_EMOTION_STYLES: Record<
   RulerQuadrant,
@@ -104,8 +105,8 @@ const SELECTED_EMOTION_STYLES: Record<
 
 function getCirclePosition(angleDeg: number, ringRadius: number, size: number) {
   const rad = ((angleDeg - 90) * Math.PI) / 180;
-  const cx = CENTER + ringRadius * Math.cos(rad);
-  const cy = CENTER + ringRadius * Math.sin(rad);
+  const cx = CENTER_X + ringRadius * Math.cos(rad);
+  const cy = CENTER_Y + ringRadius * Math.sin(rad);
   return {
     left: cx - size / 2,
     top: cy - size / 2,
@@ -251,7 +252,7 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
         </div>
 
         <p className="mt-1.5 font-mono text-[10.5px] text-[#E5E9E7]/85 tabular-nums">
-          {`${loggedEntry.hrAtLog} bpm · HRV ${loggedEntry.hrvAtLog}ms`}
+          {`${loggedEntry.hrAtLog} bpm · HRV ${loggedEntry.hrvAtLog} ms`}
         </p>
 
         {/* Live Emotion Log Arrival Row — Emotion Name Animates as It's Logged */}
@@ -330,18 +331,21 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
     <div className="relative h-full w-full bg-[#101312]">
       {/* Subtle Grey-Scale Quadrant Hairlines & Concentric Ring Guide */}
       <div className="pointer-events-none absolute inset-y-4 left-1/2 w-px -translate-x-1/2 bg-[#232826]" />
-      <div className="pointer-events-none absolute inset-x-4 top-1/2 h-px -translate-y-1/2 bg-[#232826]" />
+      <div
+        className="pointer-events-none absolute inset-x-4 h-px -translate-y-1/2 bg-[#232826]"
+        style={{ top: `${CENTER_Y}px` }}
+      />
       <div
         className="pointer-events-none absolute rounded-full border border-[#232826]/75"
         style={{
-          left: `${CENTER - 119}px`,
-          top: `${CENTER - 119}px`,
-          width: '238px',
-          height: '238px',
+          left: `${CENTER_X - 113}px`,
+          top: `${CENTER_Y - 113}px`,
+          width: '226px',
+          height: '226px',
         }}
       />
 
-      {/* 16 Enlarged Circular Emotion Buttons (12 Outer 80px + 4 Inner 94px filling the center space) */}
+      {/* 16 Enlarged Circular Emotion Buttons (12 Outer 76px + 4 Inner 88px filling the center space) */}
       {RULER_EMOTIONS_LAYOUT.map(({ item, isInner, circleSize, pos, center }) => {
         const theme = RULER_THEMES[item.quadrant];
         const selectedStyle = SELECTED_EMOTION_STYLES[item.quadrant];
@@ -382,7 +386,7 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
                 '--emotion-hover-inset': `rgba(${selectedStyle.glowRgb}, 0.16)`,
               } as React.CSSProperties
             }
-            className={`group absolute flex flex-col items-center justify-center gap-[5px] rounded-full border px-1.5 text-center transition-[background,color,border-color,box-shadow] duration-200 ease-out hover:z-20 focus-visible:z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80 focus-visible:ring-offset-1 focus-visible:ring-offset-[#101312] ${
+            className={`group absolute flex flex-col items-center justify-center gap-[4px] rounded-full border px-1 text-center transition-[background,color,border-color,box-shadow] duration-200 ease-out hover:z-20 focus-visible:z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80 focus-visible:ring-offset-1 focus-visible:ring-offset-[#101312] ${
               isSelected ? '' : 'emotion-btn-idle'
             }`}
           >
@@ -404,15 +408,15 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
             <Icon
               className={
                 isInner
-                  ? 'relative z-10 h-[21px] w-[21px] shrink-0 stroke-[1.9]'
-                  : 'relative z-10 h-[18px] w-[18px] shrink-0 stroke-[1.85]'
+                  ? 'relative z-10 h-[20px] w-[20px] shrink-0 stroke-[1.9]'
+                  : 'relative z-10 h-[17px] w-[17px] shrink-0 stroke-[1.85]'
               }
             />
             <span
               className={
                 isInner
-                  ? 'relative z-10 max-w-full truncate text-[11.5px] font-semibold leading-none tracking-[-0.015em]'
-                  : 'relative z-10 max-w-full truncate text-[10.5px] font-semibold leading-none tracking-[-0.015em]'
+                  ? 'relative z-10 max-w-full truncate text-[11px] font-semibold leading-none tracking-[-0.015em]'
+                  : 'relative z-10 max-w-full truncate text-[10px] font-semibold leading-none tracking-[-0.015em]'
               }
             >
               {item.emotion}

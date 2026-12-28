@@ -379,7 +379,13 @@ async function fetchCalmAnchorBase64(
       code?: string;
     };
     if (!res.ok || !data.audioBase64) {
-      if (res.status === 503 || res.status === 404 || data.code === 'MISSING_API_KEY') {
+      if (
+        res.status === 503 ||
+        res.status === 404 ||
+        res.status === 403 ||
+        res.status === 401 ||
+        data.code === 'MISSING_API_KEY'
+      ) {
         serverTtsBackoffUntil = Date.now() + 30_000;
         serverTtsNotice = 'Studio voice offline · using browser voice';
       } else {

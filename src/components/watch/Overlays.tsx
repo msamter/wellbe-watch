@@ -223,8 +223,8 @@ export const QuickSettingsShade: React.FC<QuickSettingsShadeProps> = ({
       title: 'Watch Finish',
       subtitle: `${settings.caseFinish.charAt(0).toUpperCase()}${settings.caseFinish.slice(1)} case`,
       icon: Watch,
-      iconBg: '#2A2735',
-      iconColor: '#C9C0EC',
+      iconBg: '#202523',
+      iconColor: '#E5E9E7',
     },
     {
       id: 'wellbe',
@@ -258,19 +258,33 @@ export const QuickSettingsShade: React.FC<QuickSettingsShadeProps> = ({
       <WearScrollColumn
         crownDelta={crownDelta}
         onScrollReport={onScrollReport}
-        paddingTopClass="pt-[42px]"
-        paddingBottomClass="pb-[44px]"
+        paddingTopClass="pt-[48px]"
+        paddingBottomClass="pb-[56px]"
+        fadeColor="#101312"
       >
         <div className="flex flex-col gap-2.5">
-          {/* Header Title */}
-          <div className="flex flex-col items-center text-center">
-            <div className="flex items-center gap-1.5 text-[#F4F6F5]">
-              <Settings className="h-3.5 w-3.5 text-[#93BBE0]" />
-              <h2 className="text-[14px] font-bold tracking-tight">Settings</h2>
+          {/* Circular-Safe Header Title + Explicit Close Control */}
+          <div className="mx-auto flex w-full max-w-[224px] items-center justify-between gap-2">
+            <div className="min-w-0 text-left">
+              <div className="flex items-center gap-1.5 text-[#F4F6F5]">
+                <Settings className="h-3.5 w-3.5 shrink-0 text-[#93BBE0]" />
+                <h2 className="truncate text-[14px] font-bold tracking-tight">Settings</h2>
+              </div>
+              <p className="mt-0.5 truncate font-mono text-[9.5px] text-[#9CA3A0] tabular-nums">
+                {`Wear OS 5 · ${batteryLevel}%`}
+              </p>
             </div>
-            <p className="mt-0.5 font-mono text-[9.5px] text-[#9CA3A0] tabular-nums">
-              {`Pixel Watch · Wear OS 5 · ${batteryLevel}%`}
-            </p>
+            <ExpressiveIconButton
+              variant="outlined"
+              size={34}
+              ariaLabel="Close Settings"
+              onClick={() => {
+                onHaptic();
+                onClose();
+              }}
+            >
+              <X className="h-3.5 w-3.5" />
+            </ExpressiveIconButton>
           </div>
 
           {/* Wear OS 5 Quick Settings 2x3 Control Grid */}
@@ -714,20 +728,34 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
       <WearScrollColumn
         crownDelta={crownDelta}
         onScrollReport={onScrollReport}
-        paddingTopClass="pt-[42px]"
-        paddingBottomClass="pb-[44px]"
+        paddingTopClass="pt-[48px]"
+        paddingBottomClass="pb-[56px]"
+        fadeColor="#101312"
       >
         <div className="flex flex-col gap-2">
-          <div className="flex flex-col items-center text-center">
-            <div className="flex items-center gap-1.5 text-[#F4F6F5]">
-              <Bell className="h-3.5 w-3.5 text-[#E8C96D]" />
-              <h2 className="text-[13.5px] font-bold tracking-tight">Notifications</h2>
+          <div className="mx-auto flex w-full max-w-[224px] items-center justify-between gap-2">
+            <div className="min-w-0 text-left">
+              <div className="flex items-center gap-1.5 text-[#F4F6F5]">
+                <Bell className="h-3.5 w-3.5 shrink-0 text-[#E8C96D]" />
+                <h2 className="truncate text-[13.5px] font-bold tracking-tight">Notifications</h2>
+              </div>
+              <p className="mt-0.5 truncate font-mono text-[9.5px] text-[#9CA3A0] tabular-nums">
+                {activeNotifications.length === 0
+                  ? 'All caught up'
+                  : `${activeNotifications.length} from WELLBE+`}
+              </p>
             </div>
-            <p className="mt-0.5 font-mono text-[9.5px] text-[#9CA3A0] tabular-nums">
-              {activeNotifications.length === 0
-                ? 'All caught up'
-                : `${activeNotifications.length} from WELLBE+`}
-            </p>
+            <ExpressiveIconButton
+              variant="outlined"
+              size={34}
+              ariaLabel="Close Notifications"
+              onClick={() => {
+                onHaptic();
+                onClose();
+              }}
+            >
+              <X className="h-3.5 w-3.5" />
+            </ExpressiveIconButton>
           </div>
 
           {activeNotifications.length === 0 ? (
@@ -772,10 +800,10 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                           </span>
                           <ExpressiveIconButton
                             variant="standard"
-                            size={28}
+                            size={34}
                             ariaLabel={`Dismiss ${n.title}`}
                             accentColor="#9CA3A0"
-                            className="-my-1 -mr-1"
+                            className="-my-1.5 -mr-1.5"
                             onClick={() => {
                               onHaptic();
                               onDismissNotification(n.id);

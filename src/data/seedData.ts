@@ -42,7 +42,7 @@ export const SOMATIC_PROTOCOLS: SomaticProtocol[] = [
     name: '4-7-8 Parasympathetic',
     shortSubtitle: '4s In · 7s Hold · 8s Out',
     category: 'breathing',
-    accent: '#B5A8E0',
+    accent: '#93BBE0',
     recommendedFor: ['red', 'blue'],
     phases: [
       { label: 'Inhale', cue: 'Quiet nose inhale', durationSec: 4, type: 'inhale', targetScale: 0.96 },

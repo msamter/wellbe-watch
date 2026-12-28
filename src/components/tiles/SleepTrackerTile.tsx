@@ -63,7 +63,7 @@ export const SleepTrackerTile: React.FC<SleepTrackerTileProps> = React.memo(({
   const trackColor = '#171F33';
 
   return (
-    <div className="relative flex h-full w-full flex-col items-center justify-between bg-[#000000] px-11 pb-[34px] pt-[46px] text-center">
+    <div className="relative flex h-full w-full flex-col items-center justify-between bg-[#000000] px-11 pb-[34px] pt-[52px] text-center">
       {/* Subtle Google Health Midnight Indigo top ambient glow (feathered radial gradient, zero GPU blur pass) */}
       <div
         aria-hidden="true"
@@ -79,14 +79,14 @@ export const SleepTrackerTile: React.FC<SleepTrackerTileProps> = React.memo(({
         startAngle={-138}
         endAngle={138}
         progress={progress}
-        radius={190}
-        strokeWidth={10}
+        radius={197}
+        strokeWidth={7}
         color={accent}
         trackColor={trackColor}
       />
 
-      {/* Top Curved Wear OS Time & Tile Title */}
-      <CurvedTimeText timeText={timeText} label="Sleep" />
+      {/* Top Curved Wear OS Time & Tile Title (nested inside the horseshoe arc) */}
+      <CurvedTimeText timeText={timeText} label="Sleep" radius={174} />
 
       {/* Top Google Health Sleep Moon Emblem */}
       <div className="relative z-10 flex flex-col items-center">
@@ -146,7 +146,7 @@ export const SleepTrackerTile: React.FC<SleepTrackerTileProps> = React.memo(({
           </div>
 
           {/* Unboxed Inline Stage Legend */}
-          <div className="mt-2 flex items-center justify-center gap-2.5 font-mono text-[9.5px] text-[#9AA6BC] tabular-nums">
+          <div className="-mx-2 mt-2 flex items-center justify-center gap-2 font-mono text-[9px] text-[#9AA6BC] tabular-nums">
             <span className="inline-flex items-center gap-1">
               <span className="h-[5px] w-[5px] rounded-full" style={{ backgroundColor: deepColor }} />
               {`Deep ${adjDeepPct}%`}
@@ -158,6 +158,10 @@ export const SleepTrackerTile: React.FC<SleepTrackerTileProps> = React.memo(({
             <span className="inline-flex items-center gap-1">
               <span className="h-[5px] w-[5px] rounded-full" style={{ backgroundColor: lightColor }} />
               {`Light ${lightPct}%`}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-[5px] w-[5px] rounded-full" style={{ backgroundColor: awakeColor }} />
+              {`Awake ${awakePct}%`}
             </span>
           </div>
         </div>

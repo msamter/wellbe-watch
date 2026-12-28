@@ -411,7 +411,7 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
       duration = 220;
       keyframes = [
         { clipPath: 'circle(14% at 50% 78%)', opacity: 0.55 },
-        { clipPath: 'circle(75% at 50% 50%)', opacity: 1 },
+        { clipPath: 'circle(50% at 50% 50%)', opacity: 1 },
       ];
     }
 
@@ -1086,8 +1086,12 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
           <div className="relative flex h-full w-full items-center justify-center rounded-full bg-black shadow-[inset_0_0_24px_rgba(255,255,255,0.08)]">
             {/* Active 412x412 Circular AMOLED Display */}
             <div
-              className="relative h-[412px] w-[412px] overflow-hidden rounded-full bg-[#121514] text-[#F4F6F5]"
+              className="relative isolate h-[412px] w-[412px] overflow-clip rounded-full bg-[#121514] text-[#F4F6F5]"
               style={{
+                clipPath: 'circle(50% at 50% 50%)',
+                maskImage: 'radial-gradient(circle closest-side, #000 99.6%, transparent 100%)',
+                WebkitMaskImage:
+                  'radial-gradient(circle closest-side, #000 99.6%, transparent 100%)',
                 boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.07)',
               }}
             >
@@ -1152,10 +1156,10 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
                 <CurvedScrollbarArc scrollProgress={scrollProgress} scrollActive={scrollActive} />
               )}
 
-              {/* Curved Bottom Tile Indicator Dots (24px hit-height buttons with sleek 5px visual dots) */}
+              {/* Curved Bottom Tile Indicator Dots (28px hit-height buttons with sleek 5px visual dots) */}
               {!aodEnabled && !panicActive && !overlayOpen && !hasSubView && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-[3px] z-30 flex items-center justify-center">
-                  <div className="pointer-events-auto flex items-center rounded-full border border-white/[0.08] bg-[#181C1B]/85 px-2 py-[3px] backdrop-blur-sm">
+                  <div className="pointer-events-auto flex items-center rounded-full border border-white/[0.08] bg-[#181C1B]/85 px-2.5 py-[3px] backdrop-blur-sm">
                     {TILES.map((t) => {
                       const isActive = t.id === activeTile;
                       return (
@@ -1165,7 +1169,7 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
                           onClick={() => onSelectTile(t.id)}
                           aria-label={`Switch to ${t.label}`}
                           aria-current={isActive ? 'true' : undefined}
-                          className="group -my-[9px] flex h-[24px] items-center justify-center rounded-full px-[2.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80"
+                          className="group -my-[10px] flex h-[28px] min-w-[14px] items-center justify-center rounded-full px-[4px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80"
                         >
                           <span
                             aria-hidden="true"

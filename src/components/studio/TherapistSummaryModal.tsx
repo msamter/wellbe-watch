@@ -211,6 +211,14 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
                   const t = RULER_THEMES[q];
                   const pct = summary.quadrantPcts[q];
                   const count = summary.quadrantCounts[q];
+                  const barColor =
+                    q === 'green'
+                      ? '#059669'
+                      : q === 'yellow'
+                      ? '#D97706'
+                      : q === 'blue'
+                      ? '#2563EB'
+                      : '#DC2626';
                   return (
                     <div key={q}>
                       <div className="flex items-center justify-between text-xs">
@@ -227,7 +235,7 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
                       <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-slate-100">
                         <div
                           className="h-full rounded-full"
-                          style={{ width: `${pct}%`, backgroundColor: t.accent }}
+                          style={{ width: `${pct}%`, backgroundColor: barColor }}
                         />
                       </div>
                     </div>

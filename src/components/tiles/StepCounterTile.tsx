@@ -63,7 +63,7 @@ export const StepCounterTile: React.FC<StepCounterTileProps> = React.memo(({
   const maxBarSteps = Math.max(goal, ...barDays.map((b) => b.value));
 
   return (
-    <div className="relative flex h-full w-full flex-col items-center justify-between bg-[#000000] px-11 pb-[34px] pt-[46px] text-center">
+    <div className="relative flex h-full w-full flex-col items-center justify-between bg-[#000000] px-11 pb-[34px] pt-[52px] text-center">
       {/* Subtle Google Health OLED top ambient glow (feathered radial gradient, zero GPU blur pass) */}
       <div
         aria-hidden="true"
@@ -80,14 +80,14 @@ export const StepCounterTile: React.FC<StepCounterTileProps> = React.memo(({
         startAngle={-138}
         endAngle={138}
         progress={progress}
-        radius={190}
-        strokeWidth={10}
+        radius={197}
+        strokeWidth={7}
         color={accent}
         trackColor={trackColor}
       />
 
-      {/* Top Curved Wear OS Time & Tile Title */}
-      <CurvedTimeText timeText={timeText} label="Steps" />
+      {/* Top Curved Wear OS Time & Tile Title (nested inside the horseshoe arc) */}
+      <CurvedTimeText timeText={timeText} label="Steps" radius={174} />
 
       {/* Top Google Health Activity Emblem */}
       <div className="relative z-10 flex flex-col items-center">

@@ -1035,9 +1035,11 @@ export default function App() {
                 <span>2 o&apos;clock: Emotions</span>
               </button>
               <span aria-hidden="true" className="text-[#5A625F]">·</span>
-              <span>Swipe ← → Tiles</span>
-              <span aria-hidden="true" className="text-[#5A625F]">·</span>
-              <span>Swipe ↑ ↓ Edge</span>
+              <span className="whitespace-nowrap">Swipe ← → Tiles</span>
+              <span aria-hidden="true" className="hidden text-[#5A625F] min-[440px]:inline">
+                ·
+              </span>
+              <span className="whitespace-nowrap">Swipe ↑ ↓ Edge</span>
             </div>
           )}
         </div>

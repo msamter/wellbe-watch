@@ -30,6 +30,8 @@ interface WatchChassisProps {
   stageTransition?: WatchStageTransition;
   caseFinish: WatchCaseFinish;
   aodEnabled: boolean;
+  brightnessPct?: number;
+  onWakeAod?: () => void;
   panicActive: boolean;
   overlayOpen: boolean;
   showLegend?: boolean;
@@ -170,12 +172,18 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
   stageTransition,
   caseFinish,
   aodEnabled,
+  brightnessPct = 80,
+  onWakeAod,
   panicActive,
   overlayOpen,
   showLegend = true,
   children,
 }) => {
   const finish = CASE_STYLES[caseFinish];
+  const clampedBrightness = Math.max(20, Math.min(100, brightnessPct));
+  const brightnessScrimOpacity = aodEnabled
+    ? 0
+    : Math.max(0, Math.min(0.42, ((100 - clampedBrightness) / 50) * 0.34));
   const crownAngleRef = useRef(0);
   const crownRibsRef = useRef<HTMLDivElement | null>(null);
   const [mountedSheet, setMountedSheet] = useState<'none' | 'notifications' | 'settings'>(
@@ -1011,20 +1019,12 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
         {/* Interactive Rotating Crown (3 o'clock) */}
         <div
           ref={crownRef}
-          className="absolute -right-[24px] top-1/2 z-20 flex -translate-y-1/2 flex-col items-center"
+          className="absolute -right-[24px] top-1/2 z-20 flex h-[126px] w-8 -translate-y-1/2 flex-col items-center justify-between"
           title="Rotating Crown: Scroll or click top/bottom to nudge (ArrowUp / ArrowDown)"
         >
-          <button
-            type="button"
-            onClick={() => handleCrownStep(-1)}
-            aria-label="Rotate crown up"
-            className="flex h-8 w-8 items-center justify-center rounded-t-md text-slate-400 transition-colors hover:text-white active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/70"
-          >
-            <ChevronUp className="h-4 w-4" />
-          </button>
-
           <div
-            className="relative flex h-[62px] w-[22px] flex-col items-center justify-between overflow-hidden rounded-r-[10px] rounded-l-[3px] border border-white/25 py-1.5 shadow-[4px_4px_16px_rgba(0,0,0,0.85)]"
+            aria-hidden="true"
+            className="pointer-events-none absolute top-[32px] left-1/2 flex h-[62px] w-[22px] -translate-x-1/2 flex-col items-center justify-between overflow-hidden rounded-r-[10px] rounded-l-[3px] border border-white/25 py-1.5 shadow-[4px_4px_16px_rgba(0,0,0,0.85)]"
             style={{ background: finish.crownGradient }}
           >
             <div
@@ -1039,25 +1039,22 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
                 />
               ))}
             </div>
-            <button
-              type="button"
-              onClick={() => handleCrownStep(-1)}
-              aria-label="Crown scroll up"
-              className="absolute inset-x-0 top-0 h-1/2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#63D4A3]/70"
-            />
-            <button
-              type="button"
-              onClick={() => handleCrownStep(1)}
-              aria-label="Crown scroll down"
-              className="absolute inset-x-0 bottom-0 h-1/2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#63D4A3]/70"
-            />
           </div>
+
+          <button
+            type="button"
+            onClick={() => handleCrownStep(-1)}
+            aria-label="Rotate crown up"
+            className="relative z-10 flex h-[63px] w-8 items-start justify-center rounded-t-md pt-2 text-slate-400 transition-colors hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/70"
+          >
+            <ChevronUp className="h-4 w-4" />
+          </button>
 
           <button
             type="button"
             onClick={() => handleCrownStep(1)}
             aria-label="Rotate crown down"
-            className="flex h-8 w-8 items-center justify-center rounded-b-md text-slate-400 transition-colors hover:text-white active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/70"
+            className="relative z-10 flex h-[63px] w-8 items-end justify-center rounded-b-md pb-2 text-slate-400 transition-colors hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/70"
           >
             <ChevronDown className="h-4 w-4" />
           </button>
@@ -1119,6 +1116,8 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
               {/* Top Vertical Sheet (Notifications Tile Screen ABOVE Home — 1:1 GPU Slide) */}
               {mountedSheet === 'notifications' && renderTopSheet && (
                 <motion.div
+                  inert={verticalOverlay !== 'notifications' || undefined}
+                  aria-hidden={verticalOverlay !== 'notifications' || undefined}
                   className="wear-sheet-host absolute inset-0 z-30 will-change-transform"
                   style={{ y: topSheetY }}
                 >
@@ -1129,6 +1128,8 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
               {/* Bottom Vertical Sheet (Pixel Watch Wear OS 5 Settings BELOW Home — 1:1 GPU Slide) */}
               {mountedSheet === 'settings' && renderBottomSheet && (
                 <motion.div
+                  inert={verticalOverlay !== 'settings' || undefined}
+                  aria-hidden={verticalOverlay !== 'settings' || undefined}
                   className="wear-sheet-host absolute inset-0 z-30 will-change-transform"
                   style={{ y: bottomSheetY }}
                 >
@@ -1184,6 +1185,29 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
                     })}
                   </div>
                 </div>
+              )}
+
+              {/* Ambient Wake Control when AOD is enabled on secondary tiles 1–7 */}
+              {aodEnabled && activeTile !== 0 && !panicActive && !overlayOpen && onWakeAod && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-[26px] z-30 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={onWakeAod}
+                    aria-label="Always-On Display dimming active. Tap to wake watch screen"
+                    className="pointer-events-auto rounded-full border border-[#63D4A3]/45 bg-[#121514]/92 px-3.5 py-1.5 text-[10.5px] font-semibold text-[#A4DCC0] shadow-lg transition-colors hover:bg-[#152920] hover:text-[#F4F6F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80"
+                  >
+                    Ambient · Tap to wake
+                  </button>
+                </div>
+              )}
+
+              {/* Watch Display Brightness Scrim (wired to brightnessPct) */}
+              {!aodEnabled && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 z-[35] rounded-full bg-black transition-opacity duration-200"
+                  style={{ opacity: brightnessScrimOpacity }}
+                />
               )}
 
               {/* Domed 3D Glass Specular Reflection Overlay */}

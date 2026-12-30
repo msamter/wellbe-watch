@@ -21,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  CONTEXT_TAGS,
   EmotionIconKey,
   MoodEntry,
   RULER_EMOTIONS_16,
@@ -39,6 +40,7 @@ interface RulerGridTileProps {
   timeText: string;
   preselectedTags: string[];
   onLogMood: (quadrant: RulerQuadrant, emotion: string, tags: string[]) => MoodEntry;
+  onToggleTag?: (moodId: string, tag: string) => void;
   onLaunchPanic: () => void;
   onLaunchProtocol: (protocolId: string) => void;
   onOpenMoodLog?: () => void;
@@ -131,6 +133,7 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
   timeText,
   preselectedTags,
   onLogMood,
+  onToggleTag,
   onLaunchPanic,
   onLaunchProtocol,
   onOpenMoodLog,
@@ -140,6 +143,8 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
 }) => {
   const prefersReducedMotion = useReducedMotion();
   const [loggedEntry, setLoggedEntry] = useState<MoodEntry | null>(null);
+  const [dismissPaused, setDismissPaused] = useState(false);
+  const [hasTagged, setHasTagged] = useState(false);
   const [selectedEmotion, setSelectedEmotion] = useState<string | null>(null);
   const [tapRipple, setTapRipple] = useState<{ x: number; y: number; color: string; seq: number } | null>(null);
   const selectTimerRef = useRef<number | null>(null);
@@ -152,6 +157,8 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
     if (backSignal > 0) {
       setLoggedEntry(null);
       setSelectedEmotion(null);
+      setDismissPaused(false);
+      setHasTagged(false);
     }
   }, [backSignal]);
 
@@ -161,14 +168,14 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
     };
   }, []);
 
-  // Auto-dismiss confirmation sheet after 6.2s unless user interacts
+  // Auto-dismiss confirmation sheet after 6.2s unless user hovers, focuses, or tags
   useEffect(() => {
-    if (!loggedEntry) return;
+    if (!loggedEntry || dismissPaused || hasTagged) return;
     const t = window.setTimeout(() => {
       setLoggedEntry(null);
     }, 6200);
     return () => window.clearTimeout(t);
-  }, [loggedEntry]);
+  }, [loggedEntry, dismissPaused, hasTagged]);
 
   const handleDirectSelect = (
     quadrant: RulerQuadrant,
@@ -180,6 +187,8 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
     const theme = RULER_THEMES[quadrant];
     onHaptic(theme.accent);
     setSelectedEmotion(emotion);
+    setDismissPaused(false);
+    setHasTagged(false);
     if (ripplePos) {
       setTapRipple({ x: ripplePos.x, y: ripplePos.y, color: theme.accent, seq: Date.now() });
     }
@@ -197,6 +206,7 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
   // Instant Save Confirmation Overlay — personality-driven animation based on emotion color
   if (loggedEntry) {
     const theme = RULER_THEMES[loggedEntry.quadrant];
+    const selectedStyle = SELECTED_EMOTION_STYLES[loggedEntry.quadrant];
     const matchedDef = RULER_EMOTIONS_16.find((e) => e.emotion === loggedEntry.emotion);
     const LoggedIcon = matchedDef ? EMOTION_ICONS[matchedDef.icon] : Check;
     const isRed = loggedEntry.quadrant === 'red';
@@ -205,6 +215,9 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
     return (
       <div
         key={`logged-${loggedEntry.id}`}
+        onPointerEnter={() => setDismissPaused(true)}
+        onPointerLeave={() => setDismissPaused(false)}
+        onFocusCapture={() => setDismissPaused(true)}
         className="animate-radial-reveal relative flex h-full w-full flex-col items-center justify-center px-8 text-center transition-colors duration-200"
         style={{
           background: `radial-gradient(circle at 50% 42%, ${theme.accent}52 0%, ${theme.surface} 58%, #101413 100%)`,
@@ -240,7 +253,7 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
         )}
 
         {/* Personality-Animated Emotion Emblem & Bouncing Emotion Name */}
-        <div role="status" aria-live="polite" className="mt-3">
+        <div role="status" aria-live="polite" className="mt-2">
           <span className="sr-only">
             {`Logged ${loggedEntry.emotion} in ${theme.name} quadrant. Heart rate ${loggedEntry.hrAtLog} beats per minute, HRV ${loggedEntry.hrvAtLog} milliseconds.`}
           </span>
@@ -251,7 +264,7 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
           />
         </div>
 
-        <p className="mt-1.5 font-mono text-[10.5px] text-[#E5E9E7]/85 tabular-nums">
+        <p className="mt-1 font-mono text-[10px] text-[#E5E9E7]/85 tabular-nums">
           {`${loggedEntry.hrAtLog} bpm · HRV ${loggedEntry.hrvAtLog} ms`}
         </p>
 
@@ -266,8 +279,58 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
           }}
         />
 
+        {/* Quick Context Tag Pills */}
+        {onToggleTag && (
+          <div
+            aria-label="Quick context tags"
+            className="mt-1.5 flex max-w-[244px] flex-wrap items-center justify-center gap-1"
+          >
+            {CONTEXT_TAGS.map((tag) => {
+              const active = loggedEntry.tags.includes(tag);
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    onHaptic(theme.accent);
+                    setHasTagged(true);
+                    onToggleTag(loggedEntry.id, tag);
+                    setLoggedEntry((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            tags: prev.tags.includes(tag)
+                              ? prev.tags.filter((t) => t !== tag)
+                              : [...prev.tags, tag],
+                          }
+                        : null
+                    );
+                  }}
+                  style={
+                    active
+                      ? {
+                          backgroundColor: selectedStyle.fill,
+                          borderColor: selectedStyle.border,
+                          color: selectedStyle.ink,
+                        }
+                      : undefined
+                  }
+                  className={`rounded-full border px-2 py-[2.5px] text-[9px] font-semibold transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/75 ${
+                    active
+                      ? 'shadow-sm'
+                      : 'border-[#313835] bg-[#141817]/90 text-[#D1D6D4] hover:border-[#4A5550]'
+                  }`}
+                >
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {/* Adaptive Suggestion CTA (Red/Blue only) + Done */}
-        <div className="mt-2.5 flex w-full max-w-[238px] flex-col items-center gap-1.5">
+        <div className="mt-2 flex w-full max-w-[238px] flex-col items-center gap-1.5">
           {isRed && (
             <ExpressiveButton
               variant="danger"
@@ -282,7 +345,7 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
                 setLoggedEntry(null);
                 onLaunchPanic();
               }}
-              className="min-h-[38px] font-bold"
+              className="min-h-[36px] font-bold"
             >
               Voice Panic Anchor
             </ExpressiveButton>
@@ -301,7 +364,7 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
                 setLoggedEntry(null);
                 onLaunchProtocol('body-drop');
               }}
-              className="min-h-[38px]"
+              className="min-h-[36px]"
             >
               Try Somatic Body Drop
             </ExpressiveButton>

@@ -225,7 +225,7 @@ export function computeAnalyticsSummary(state: WellbeState, rangeDays: 7 | 30): 
   const sleepMoodLiftPct = Math.max(8, Math.round((goodPleasantRate - shortPleasantRate) * 100));
   const sleepMoodCorrelationText = `On days following 7+ hours of sleep, your mood averaged ${goodSleepMoodAvg}/5 compared with ${shortSleepMoodAvg}/5 after shorter nights.`;
 
-  // Daily 7-day curve (bucket moods by local YYYY-MM-DD to match local dailyBiometrics.dateISO)
+  // Daily curve spanning selected rangeDays (bucket moods by local YYYY-MM-DD to match dailyBiometrics.dateISO)
   const moodsByLocalDate = new Map<string, typeof moodsInRange>();
   for (const m of moodsInRange) {
     const dt = new Date(m.timestamp);
@@ -239,7 +239,7 @@ export function computeAnalyticsSummary(state: WellbeState, rangeDays: 7 | 30): 
     }
   }
 
-  const curveBio = adjustedBio.slice(-7);
+  const curveBio = adjustedBio;
   const dailyCurve = curveBio.map((b, idx) => {
     const dayMoods = moodsByLocalDate.get(b.dateISO) ?? [];
     const counts: Record<RulerQuadrant, number> = { red: 0, yellow: 0, blue: 0, green: 0 };

@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   FileJson,
@@ -31,6 +31,7 @@ import {
   ExpressiveIconButton,
   ExpressiveSegmentButton,
 } from '../watch/ExpressiveControls';
+import { formatRelativeTime } from '../watch/WearPrimitives';
 import { previewAnchorVoice, setAnchorVoicePreset } from '../../utils/audioHaptics';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 
@@ -41,6 +42,7 @@ interface CompanionPanelProps {
   activeTile: TileId;
   onSelectTile: (tile: TileId) => void;
   biometrics: LiveBiometrics;
+  todaySteps?: number;
   settings: AppSettings;
   exportFlashSeq: number;
   onUpdateBiometrics: (
@@ -51,9 +53,12 @@ interface CompanionPanelProps {
       >
     >
   ) => void;
+  onUpdateTodaySteps?: (steps: number) => void;
   onTriggerStressSpike: () => void;
   onSyncWatch: () => void;
   isSyncing: boolean;
+  syncNotice?: string | null;
+  stressSpikeNote?: string | null;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onOpenTherapistModal: () => void;
   onExportJSON: () => void;
@@ -81,12 +86,16 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
   activeTile,
   onSelectTile,
   biometrics,
+  todaySteps = 7200,
   settings,
   exportFlashSeq,
   onUpdateBiometrics,
+  onUpdateTodaySteps,
   onTriggerStressSpike,
   onSyncWatch,
   isSyncing,
+  syncNotice,
+  stressSpikeNote,
   onUpdateSettings,
   onOpenTherapistModal,
   onExportJSON,
@@ -95,10 +104,22 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
   onResetDemoData,
 }) => {
   const [voicePreviewStatus, setVoicePreviewStatus] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
   const panelRef = useRef<HTMLElement | null>(null);
   useFocusTrap(panelRef, open && mobileDrawer);
+
+  useEffect(() => {
+    if (!confirmReset) return;
+    const t = window.setTimeout(() => setConfirmReset(false), 5000);
+    return () => window.clearTimeout(t);
+  }, [confirmReset]);
+
   if (!open) return null;
   const activeVoice: AnchorVoicePreset = settings.anchorVoice || 'tender';
+  const lastSyncedLabel =
+    !settings.btConnected && !settings.wifiEnabled
+      ? 'Offline · Radios off'
+      : `Synced ${formatRelativeTime(biometrics.lastSyncedAt)}`;
 
   return (
     <aside
@@ -125,7 +146,9 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
       <div className="flex shrink-0 items-center justify-between border-b border-white/10 pb-3.5">
         <div>
           <h2 className="text-sm font-bold text-[#F5F4F2]">Companion Studio</h2>
-          <p className="text-xs text-[#A8A4A4]">Pixel Watch 3 · Telemetry &amp; Export</p>
+          <p className="text-xs text-[#A8A4A4]">
+            Pixel Watch 3 · <span className="font-mono tabular-nums">{lastSyncedLabel}</span>
+          </p>
         </div>
         <ExpressiveIconButton
           variant="outlined"
@@ -165,6 +188,11 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
               </ExpressiveButton>
             </div>
           </div>
+          {syncNotice && (
+            <p role="status" aria-live="polite" className="text-[11px] leading-snug text-[#E8C96D]">
+              {syncNotice}
+            </p>
+          )}
 
           {/* Heart Rate */}
           <div>
@@ -232,6 +260,31 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
               className="studio-slider w-full"
             />
           </div>
+
+          {/* Today's Steps */}
+          {onUpdateTodaySteps && (
+            <div>
+              <div className="mb-1 flex justify-between text-xs">
+                <label htmlFor="studio-slider-steps" className="text-[#9CA3A0]">
+                  Today&apos;s Steps
+                </label>
+                <span className="font-mono font-semibold text-[#4FD8EB] tabular-nums">
+                  {todaySteps.toLocaleString()}
+                </span>
+              </div>
+              <input
+                id="studio-slider-steps"
+                type="range"
+                min={0}
+                max={20000}
+                step={100}
+                value={todaySteps}
+                aria-valuetext={`${todaySteps.toLocaleString()} steps`}
+                onChange={(e) => onUpdateTodaySteps(Number(e.target.value))}
+                className="studio-slider w-full"
+              />
+            </div>
+          )}
 
           {/* cEDA Body Response Segmented Control */}
           <div>
@@ -321,15 +374,33 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
           </div>
 
           {/* 1-Tap Simulate Stress Spike */}
-          <ExpressiveButton
-            variant="danger"
-            size="md"
-            fullWidth
-            leadingIcon={<Activity className="h-4 w-4 text-[#E89B8C]" />}
-            onClick={onTriggerStressSpike}
-          >
-            Simulate Stress Spike
-          </ExpressiveButton>
+          <div className="space-y-1.5">
+            <ExpressiveButton
+              variant="danger"
+              size="md"
+              fullWidth
+              leadingIcon={<Activity className="h-4 w-4 text-[#E89B8C]" />}
+              onClick={onTriggerStressSpike}
+            >
+              {settings.dndStressAlerts ? 'Simulate Stress Spike (DND On)' : 'Simulate Stress Spike'}
+            </ExpressiveButton>
+            {(stressSpikeNote || settings.dndStressAlerts) && (
+              <div className="flex items-center justify-between gap-2 text-[10.5px] leading-snug text-[#E8C96D]">
+                <p role="status" aria-live="polite" className="min-w-0">
+                  {stressSpikeNote || 'Watch DND is active — spikes log silently to Notifications.'}
+                </p>
+                {settings.dndStressAlerts && (
+                  <button
+                    type="button"
+                    onClick={() => onUpdateSettings({ dndStressAlerts: false })}
+                    className="shrink-0 font-semibold text-[#63D4A3] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/70"
+                  >
+                    Turn On
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </section>
 
         {/* 2. One-Page Therapist Summary & Exports */}
@@ -511,7 +582,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
               <p
                 role="status"
                 aria-live="polite"
-                className="text-[10.5px] leading-snug text-[#E89B8C]"
+                className="text-[10.5px] leading-snug text-[#A4DCC0]"
               >
                 {voicePreviewStatus}
               </p>
@@ -550,20 +621,43 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
             </div>
           </div>
 
-          {/* Reset 30-Day Seed Data */}
-          <div className="flex items-center justify-between pt-1">
+          {/* Reset 30-Day Seed Data (two-step inline confirmation) */}
+          <div className="flex items-center justify-between gap-2 pt-1">
             <span className="flex items-center gap-1 text-[11px] text-[#9CA3A0]">
               <Sun className="h-3 w-3 text-[#F0D57B]" />
               Space = Emotions
             </span>
-            <ExpressiveButton
-              variant="text"
-              size="xs"
-              leadingIcon={<RotateCcw className="h-3.5 w-3.5" />}
-              onClick={onResetDemoData}
-            >
-              Reset 30D Data
-            </ExpressiveButton>
+            {confirmReset ? (
+              <div className="flex items-center gap-1.5">
+                <ExpressiveButton
+                  variant="text"
+                  size="xs"
+                  onClick={() => setConfirmReset(false)}
+                >
+                  Cancel
+                </ExpressiveButton>
+                <ExpressiveButton
+                  variant="danger"
+                  size="xs"
+                  leadingIcon={<RotateCcw className="h-3 w-3" />}
+                  onClick={() => {
+                    setConfirmReset(false);
+                    onResetDemoData();
+                  }}
+                >
+                  Confirm Reset
+                </ExpressiveButton>
+              </div>
+            ) : (
+              <ExpressiveButton
+                variant="text"
+                size="xs"
+                leadingIcon={<RotateCcw className="h-3.5 w-3.5" />}
+                onClick={() => setConfirmReset(true)}
+              >
+                Reset 30D Data
+              </ExpressiveButton>
+            )}
           </div>
         </section>
       </div>

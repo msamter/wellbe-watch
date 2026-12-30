@@ -14,6 +14,7 @@ import {
   Info,
   Lock,
   Moon,
+  RefreshCw,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -61,6 +62,9 @@ interface QuickSettingsShadeProps {
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onToggleCharging: () => void;
   onQuickExport: () => void;
+  onSyncWatch?: () => void;
+  isSyncing?: boolean;
+  syncNotice?: string | null;
   onClose: () => void;
   onHaptic: (color?: string) => void;
 }
@@ -96,6 +100,9 @@ export const QuickSettingsShade: React.FC<QuickSettingsShadeProps> = ({
   onUpdateSettings,
   onToggleCharging,
   onQuickExport,
+  onSyncWatch,
+  isSyncing = false,
+  syncNotice,
   onClose,
   onHaptic,
 }) => {
@@ -105,6 +112,10 @@ export const QuickSettingsShade: React.FC<QuickSettingsShadeProps> = ({
   const brightnessPct = settings.brightnessPct ?? 80;
   const wifiEnabled = settings.wifiEnabled ?? true;
   const btConnected = settings.btConnected ?? true;
+  const isOffline = !btConnected && !wifiEnabled;
+  const syncLabel = isOffline
+    ? 'Offline · Local Vault'
+    : `Synced ${formatRelativeTime(biometrics.lastSyncedAt)}`;
 
   const batteryLevel = Math.max(1, Math.min(100, Math.round(biometrics.batteryLevel ?? 84)));
   const isCharging = Boolean(biometrics.isCharging);
@@ -216,7 +227,7 @@ export const QuickSettingsShade: React.FC<QuickSettingsShadeProps> = ({
       subtitle: `${btConnected ? 'Pixel Phone' : 'Standalone'} · ${wifiEnabled ? 'Wi-Fi On' : 'Wi-Fi Off'}`,
       icon: Bluetooth,
       iconBg: '#23303B',
-      iconColor: '#B0CCE5',
+      iconColor: isOffline ? '#E8C96D' : '#B0CCE5',
     },
     {
       id: 'style',
@@ -271,7 +282,7 @@ export const QuickSettingsShade: React.FC<QuickSettingsShadeProps> = ({
                 <h2 className="truncate text-[14px] font-bold tracking-tight">Settings</h2>
               </div>
               <p className="mt-0.5 truncate font-mono text-[9.5px] text-[#9CA3A0] tabular-nums">
-                {`Wear OS 5 · ${batteryLevel}%`}
+                {`${batteryLevel}% · ${syncLabel}`}
               </p>
             </div>
             <ExpressiveIconButton
@@ -392,6 +403,11 @@ export const QuickSettingsShade: React.FC<QuickSettingsShadeProps> = ({
                               {settings.aodEnabled ? 'On' : 'Off'}
                             </span>
                           </ExpressiveSegmentButton>
+                          {settings.aodEnabled && (
+                            <p className="text-[9.5px] leading-snug text-[#9CA3A0]">
+                              Dimmed face active · Tap watch or press crown to wake.
+                            </p>
+                          )}
                         </div>
                       )}
 
@@ -490,45 +506,75 @@ export const QuickSettingsShade: React.FC<QuickSettingsShadeProps> = ({
                       )}
 
                       {row.id === 'connectivity' && (
-                        <div className="flex gap-1.5">
-                          <ExpressiveSegmentButton
-                            selected={btConnected}
-                            selectedBg="#23303B"
-                            selectedColor="#B0CCE5"
-                            selectedBorder="rgba(176, 204, 229, 0.45)"
-                            idleBg="#1E2321"
-                            idleColor="#9CA3A0"
-                            idleBorder="transparent"
-                            selectedRadius="12px"
-                            idleRadius="999px"
-                            className="flex-1 gap-1 py-1.5 text-[10.5px]"
-                            onClick={() => {
-                              onHaptic('#93BBE0');
-                              onUpdateSettings({ btConnected: !btConnected });
-                            }}
-                          >
-                            <Bluetooth className="h-3 w-3" />
-                            <span>{btConnected ? 'Paired' : 'Off'}</span>
-                          </ExpressiveSegmentButton>
-                          <ExpressiveSegmentButton
-                            selected={wifiEnabled}
-                            selectedBg="#23303B"
-                            selectedColor="#B0CCE5"
-                            selectedBorder="rgba(176, 204, 229, 0.45)"
-                            idleBg="#1E2321"
-                            idleColor="#9CA3A0"
-                            idleBorder="transparent"
-                            selectedRadius="12px"
-                            idleRadius="999px"
-                            className="flex-1 gap-1 py-1.5 text-[10.5px]"
-                            onClick={() => {
-                              onHaptic('#93BBE0');
-                              onUpdateSettings({ wifiEnabled: !wifiEnabled });
-                            }}
-                          >
-                            <Wifi className="h-3 w-3" />
-                            <span>{wifiEnabled ? 'Wi-Fi' : 'Off'}</span>
-                          </ExpressiveSegmentButton>
+                        <div className="space-y-2">
+                          <div className="flex gap-1.5">
+                            <ExpressiveSegmentButton
+                              selected={btConnected}
+                              selectedBg="#23303B"
+                              selectedColor="#B0CCE5"
+                              selectedBorder="rgba(176, 204, 229, 0.45)"
+                              idleBg="#1E2321"
+                              idleColor="#9CA3A0"
+                              idleBorder="transparent"
+                              selectedRadius="12px"
+                              idleRadius="999px"
+                              className="flex-1 gap-1 py-1.5 text-[10.5px]"
+                              onClick={() => {
+                                onHaptic('#93BBE0');
+                                onUpdateSettings({ btConnected: !btConnected });
+                              }}
+                            >
+                              <Bluetooth className="h-3 w-3" />
+                              <span>{btConnected ? 'Paired' : 'Off'}</span>
+                            </ExpressiveSegmentButton>
+                            <ExpressiveSegmentButton
+                              selected={wifiEnabled}
+                              selectedBg="#23303B"
+                              selectedColor="#B0CCE5"
+                              selectedBorder="rgba(176, 204, 229, 0.45)"
+                              idleBg="#1E2321"
+                              idleColor="#9CA3A0"
+                              idleBorder="transparent"
+                              selectedRadius="12px"
+                              idleRadius="999px"
+                              className="flex-1 gap-1 py-1.5 text-[10.5px]"
+                              onClick={() => {
+                                onHaptic('#93BBE0');
+                                onUpdateSettings({ wifiEnabled: !wifiEnabled });
+                              }}
+                            >
+                              <Wifi className="h-3 w-3" />
+                              <span>{wifiEnabled ? 'Wi-Fi' : 'Off'}</span>
+                            </ExpressiveSegmentButton>
+                          </div>
+                          {onSyncWatch && (
+                            <ExpressiveButton
+                              variant="tonal"
+                              size="xs"
+                              fullWidth
+                              surfaceColor={isOffline ? '#2B2418' : '#23303B'}
+                              accentColor={isOffline ? '#E8C96D' : '#B0CCE5'}
+                              borderColor={isOffline ? 'rgba(232,201,109,0.45)' : 'rgba(176,204,229,0.4)'}
+                              leadingIcon={
+                                <RefreshCw className={`h-3 w-3 ${isSyncing ? 'animate-spin' : ''}`} />
+                              }
+                              onClick={() => {
+                                onHaptic(isOffline ? '#E8C96D' : '#63D4A3');
+                                onSyncWatch();
+                              }}
+                            >
+                              {isSyncing
+                                ? 'Syncing…'
+                                : isOffline
+                                ? 'Offline · Radios Off'
+                                : `Sync Now (${formatRelativeTime(biometrics.lastSyncedAt)})`}
+                            </ExpressiveButton>
+                          )}
+                          {syncNotice && (
+                            <p role="status" aria-live="polite" className="text-[9.5px] text-[#E8C96D]">
+                              {syncNotice}
+                            </p>
+                          )}
                         </div>
                       )}
 
@@ -624,6 +670,7 @@ interface NotificationsDrawerProps {
   active?: boolean;
   timeText: string;
   notifications: StressAlertItem[];
+  dndStressAlerts?: boolean;
   crownDelta: { seq: number; delta: number };
   onScrollReport: (ratio: number, hasOverflow: boolean) => void;
   onLaunchPanic: () => void;
@@ -640,6 +687,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   active = true,
   timeText,
   notifications,
+  dndStressAlerts = false,
   crownDelta,
   onScrollReport,
   onLaunchPanic,
@@ -740,7 +788,9 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                 <h2 className="truncate text-[13.5px] font-bold tracking-tight">Notifications</h2>
               </div>
               <p className="mt-0.5 truncate font-mono text-[9.5px] text-[#9CA3A0] tabular-nums">
-                {activeNotifications.length === 0
+                {dndStressAlerts
+                  ? 'DND On · Popups paused'
+                  : activeNotifications.length === 0
                   ? 'All caught up'
                   : `${activeNotifications.length} from WELLBE+`}
               </p>

@@ -8,6 +8,9 @@ import {
   Bell,
   ShieldAlert,
   Sun,
+  Wifi,
+  WifiOff,
+  Wind,
   Zap,
 } from 'lucide-react';
 import { LiveBiometrics, MoodEntry, RULER_THEMES, TileId } from '../../types';
@@ -26,12 +29,15 @@ interface WatchFaceTileProps {
   latestMood?: MoodEntry;
   biometrics: LiveBiometrics;
   aodEnabled: boolean;
+  btConnected?: boolean;
+  wifiEnabled?: boolean;
   unreadCount: number;
   isSyncing?: boolean;
   onJumpTile: (tile: TileId, radial?: boolean) => void;
   onLaunchPanic: () => void;
   onOpenNotifications: () => void;
   onToggleCharging?: () => void;
+  onWakeAod?: () => void;
   onHaptic: (color?: string) => void;
 }
 
@@ -40,12 +46,15 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
   latestMood,
   biometrics,
   aodEnabled,
+  btConnected = true,
+  wifiEnabled = true,
   unreadCount,
   isSyncing = false,
   onJumpTile,
   onLaunchPanic,
   onOpenNotifications,
   onToggleCharging,
+  onWakeAod,
   onHaptic,
 }) => {
   const topLeftPathId = useId();
@@ -81,10 +90,15 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
 
   const isCompactClock = clockStr.length <= 4;
 
-  // Always-On Display (AOD) monochrome low-power face stays true OLED black
+  // Always-On Display (AOD) monochrome low-power face stays true OLED black + supports tap-to-wake
   if (aodEnabled) {
     return (
-      <div className="relative flex h-full w-full flex-col items-center justify-center bg-black px-6 text-center">
+      <button
+        type="button"
+        onClick={() => onWakeAod?.()}
+        aria-label="Always-On Display active. Tap to wake watch"
+        className="relative flex h-full w-full cursor-pointer flex-col items-center justify-center bg-black px-6 text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#63D4A3]/80"
+      >
         <div
           className="absolute top-[24px] left-1/2 -translate-x-1/2 flex items-center gap-1 font-mono text-[10px] tabular-nums text-white/65"
           aria-label={`Battery ${batteryLevel}%${isCharging ? ', charging' : ''}`}
@@ -98,11 +112,11 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
           {isCharging && <Zap aria-hidden="true" className="h-2.5 w-2.5 fill-[#63D4A3] text-[#63D4A3]" />}
         </div>
 
-        <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/65">
+        <span className="font-mono text-[11px] uppercase tracking-[0.2em] text-white/65">
           {dateStr}
-        </p>
-        <div
-          className={`mt-1 font-sans font-light leading-[0.86] tracking-[-0.05em] text-transparent tabular-nums ${
+        </span>
+        <span
+          className={`mt-1 block font-sans font-light leading-[0.86] tracking-[-0.05em] text-transparent tabular-nums ${
             isCompactClock ? 'text-[120px]' : 'text-[110px]'
           }`}
           style={{
@@ -110,8 +124,8 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
           }}
         >
           {clockStr}
-        </div>
-        <div className="mt-4 flex items-center gap-2 text-[12px] text-white/70">
+        </span>
+        <span className="mt-4 flex items-center gap-2 text-[12px] text-white/70">
           <span
             aria-hidden="true"
             className="h-2 w-2 rounded-full opacity-85"
@@ -120,13 +134,16 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
           <span>{latestMood?.emotion || 'Calm'}</span>
           <span aria-hidden="true">·</span>
           <span className="font-mono tabular-nums">{biometrics.hr} bpm</span>
-        </div>
-        <p className="mt-6 text-[10px] tracking-widest text-white/60 uppercase">
-          Always-On Display
-        </p>
-      </div>
+        </span>
+        <span className="mt-5 inline-flex items-center rounded-full border border-white/15 bg-white/[0.04] px-3 py-1 text-[10px] font-medium tracking-wider text-white/75 uppercase">
+          Always-On · Tap to wake
+        </span>
+      </button>
     );
   }
+
+  const isOffline = !btConnected && !wifiEnabled;
+  const isStandaloneWifi = !btConnected && wifiEnabled;
 
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-center bg-[#121514]">
@@ -175,6 +192,30 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
           ) : undefined
         }
       />
+
+      {/* Subtle Connectivity Pill Below Battery When Phone BT or All Radios Are Off */}
+      {(isOffline || isStandaloneWifi) && (
+        <span
+          aria-label={isOffline ? 'Watch offline, local vault only' : 'Standalone Wi-Fi connected'}
+          className={`absolute top-[46px] left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 rounded-full border px-2 py-[2px] font-mono text-[8.5px] font-medium whitespace-nowrap ${
+            isOffline
+              ? 'border-[#685B3A] bg-[#242017]/95 text-[#E8C96D]'
+              : 'border-[#3A4D5E] bg-[#18222B]/95 text-[#B0CCE5]'
+          }`}
+        >
+          {isOffline ? (
+            <>
+              <WifiOff className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+              <span>Local Only</span>
+            </>
+          ) : (
+            <>
+              <Wifi className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+              <span>Wi-Fi</span>
+            </>
+          )}
+        </span>
+      )}
 
       {/* Outer Curved Arc Complications */}
       <CurvedEdgeArc
@@ -232,10 +273,17 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
         </text>
       </svg>
 
-      {/* Screen-reader summary of curved perimeter HRV readiness telemetry */}
-      <span className="sr-only">
-        {`HRV ${biometrics.hrv} milliseconds, readiness ${biometrics.readiness} out of 100`}
-      </span>
+      {/* Tap Complication Shortcut: Top-Left HRV Readiness Arc -> 04 Trends */}
+      <button
+        type="button"
+        onClick={() => {
+          onHaptic('#63D4A3');
+          onJumpTile(4, false);
+        }}
+        aria-label={`Open Trends Analytics (HRV ${biometrics.hrv} milliseconds, readiness ${biometrics.readiness} out of 100)`}
+        title="Open Trends & HRV Readiness"
+        className="absolute left-[44px] top-[34px] z-20 h-[62px] w-[108px] rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/85 focus-visible:ring-offset-1 focus-visible:ring-offset-[#121514]"
+      />
 
       {/* Tap Complication Shortcut: Top-Right Sleep Arc -> 07 Sleep Tracker */}
       <button
@@ -245,6 +293,7 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
           onJumpTile(7, false);
         }}
         aria-label={`Open Sleep Tracker (${formatSleepHours(biometrics.sleepHours)} last night)`}
+        title="Open Sleep Tracker"
         className="absolute right-[44px] top-[34px] z-20 h-[62px] w-[108px] rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A8C7FA]/85 focus-visible:ring-offset-1 focus-visible:ring-offset-[#121514]"
       />
 
@@ -262,13 +311,17 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
           {clockStr}
         </div>
 
-        {/* Live Mood Status Interactive Pill (M3 Expressive Pill -> Squircle Press) */}
+        {/* Live Mood Status Interactive Pill -> Opens Mood Log (03) */}
         <ExpressiveButton
           size="xs"
           onClick={() => {
             onHaptic(theme.accent);
-            onJumpTile(1, true);
+            onJumpTile(3, true);
           }}
+          aria-label={`Recent mood ${latestMood?.emotion || 'Calm'}, ${
+            latestMood ? formatRelativeTime(latestMood.timestamp) : 'Now'
+          }. Open Mood Log`}
+          title="Open Mood Log"
           surfaceColor={theme.surface}
           borderColor={theme.border}
           accentColor={theme.accent}
@@ -365,6 +418,23 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
           <span className="text-[10px] font-semibold text-[#A4DCC0]">Trends</span>
         </div>
       </div>
+
+      {/* Subtle Bottom-Left Somatic Resets Quick-Launch (symmetrical with Notification Bell) */}
+      <ExpressiveIconButton
+        size={32}
+        onClick={() => {
+          onHaptic('#63D4A3');
+          onJumpTile(2, true);
+        }}
+        ariaLabel="Open Somatic Resets"
+        surfaceColor="#1C211F"
+        borderColor="#343B38"
+        accentColor="#A4DCC0"
+        className="absolute bottom-[52px] left-[76px] z-20"
+        title="Open Somatic Resets"
+      >
+        <Wind className="h-3.5 w-3.5" />
+      </ExpressiveIconButton>
 
       {/* Subtle Bottom Notification Indicator Button */}
       {unreadCount > 0 && (

@@ -581,7 +581,7 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
       {/* Interactive 4-Stage Grounding Stepper Dots (36x36px touch hit zones with sleek 5px visual dots) */}
       <div className="relative z-10 flex flex-col items-center gap-1">
         {voiceError && audioEnabled && (
-          <p role="status" aria-live="polite" className="text-[8.5px] font-medium text-[#E89B8C]">
+          <p role="status" aria-live="polite" className="text-[8.5px] font-medium text-[#9CA3A0]">
             {voiceError}
           </p>
         )}

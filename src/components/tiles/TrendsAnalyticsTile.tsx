@@ -184,7 +184,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
   // Needle rotation: 0deg (left, score 0) -> 180deg (right, score 100)
   const needleRotateDeg = (gaugeData.score / 100) * 180;
 
-  // Interactive 7-Day Mood Curve geometry (SVG 240 x 96)
+  // Interactive Mood Curve geometry (SVG 240 x 96)
   const curvePoints = useMemo(() => {
     const days = summary.dailyCurve;
     const leftPad = 18;
@@ -201,6 +201,24 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
       return { ...d, x, y, idx: i };
     });
   }, [summary.dailyCurve]);
+
+  const isDenseRange = curvePoints.length > 10;
+
+  const selectorPoints = useMemo(() => {
+    if (curvePoints.length <= 7) {
+      return curvePoints.map((pt) => ({ ...pt, pillLabel: pt.label }));
+    }
+    const maxIdx = curvePoints.length - 1;
+    const sampleIndices = Array.from({ length: 7 }, (_, slot) =>
+      slot === 6 ? maxIdx : Math.round((slot / 6) * maxIdx)
+    );
+    return sampleIndices.map((idx) => {
+      const pt = curvePoints[idx];
+      const dObj = new Date(pt.dateISO + 'T12:00:00');
+      const shortDateNum = pt.isToday ? 'Now' : `${dObj.getMonth() + 1}/${dObj.getDate()}`;
+      return { ...pt, pillLabel: shortDateNum };
+    });
+  }, [curvePoints]);
 
   const moodPolyline = curvePoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
   const moodAreaPath = curvePoints.length
@@ -451,10 +469,10 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
             </div>
           </div>
 
-          {/* 2. Interactive 7-Day Mood Curve */}
+          {/* 2. Interactive Mood Curve */}
           <div className="rounded-[22px] border border-[#2B312F] bg-[#181C1B] p-3.5">
             <div className="flex items-center justify-between">
-              <h3 className="text-[12.5px] font-bold text-[#F4F6F5]">7-Day Mood Curve</h3>
+              <h3 className="text-[12.5px] font-bold text-[#F4F6F5]">{`${rangeDays}-Day Mood Curve`}</h3>
               {activeDay && (
                 <span className="font-mono text-[10px] font-semibold text-[#63D4A3] tabular-nums">
                   {`${activeDay.dateShort} · ${activeDay.score}/5`}
@@ -470,8 +488,8 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
               role="img"
               aria-label={
                 activeDay
-                  ? `7-day mood curve. Selected day ${activeDay.dateShort}, score ${activeDay.score} out of 5`
-                  : '7-day mood curve'
+                  ? `${rangeDays}-day mood curve. Selected day ${activeDay.dateShort}, score ${activeDay.score} out of 5`
+                  : `${rangeDays}-day mood curve`
               }
               className="mt-2 overflow-visible"
             >
@@ -509,7 +527,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                 <polyline
                   fill="none"
                   stroke="#63D4A3"
-                  strokeWidth="2.2"
+                  strokeWidth={isDenseRange ? '1.9' : '2.2'}
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   points={moodPolyline}
@@ -529,23 +547,23 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                     }}
                     className="cursor-pointer"
                   >
-                    <circle cx={pt.x} cy={pt.y} r="10" fill="transparent" />
+                    <circle cx={pt.x} cy={pt.y} r={isDenseRange ? 6 : 10} fill="transparent" />
                     <circle
                       cx={pt.x}
                       cy={pt.y}
-                      r={isSelected ? 4.8 : 3.2}
+                      r={isSelected ? 4.4 : isDenseRange ? 1.8 : 3.2}
                       fill={isSelected ? '#63D4A3' : '#181C1B'}
                       stroke="#63D4A3"
-                      strokeWidth="2"
+                      strokeWidth={isSelected || !isDenseRange ? 2 : 1.4}
                     />
                   </g>
                 );
               })}
             </svg>
 
-            {/* Interactive Day Selector Pills (We..Now) */}
+            {/* Interactive Day Selector Pills (7 daily points or 7 sampled anchors across 30D) */}
             <div className="mt-1.5 grid grid-cols-7 gap-1">
-              {curvePoints.map((pt) => {
+              {selectorPoints.map((pt) => {
                 const isSelected = pt.idx === selectedDayIdx;
                 return (
                   <ExpressiveSegmentButton
@@ -566,7 +584,9 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                       setSelectedDayIdx(pt.idx);
                     }}
                   >
-                    <span className="text-[9px] font-bold leading-none">{pt.label}</span>
+                    <span className="text-[8.5px] font-bold leading-none whitespace-nowrap">
+                      {pt.pillLabel}
+                    </span>
                     <span
                       className={`mt-0.5 font-mono text-[8.5px] leading-none tabular-nums ${
                         isSelected ? 'text-[#0B1A13]/85 font-bold' : 'text-[#9CA3A0]'
@@ -856,34 +876,48 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
               {/* Background Sleep or Steps Vertical Bars */}
               {curvePoints.map((pt, i) => {
                 const x = 32 + (i / Math.max(1, curvePoints.length - 1)) * 176;
+                const barW = isDenseRange ? 3.8 : 14;
                 const ratio =
                   mindBodyMetric === 'sleep'
                     ? Math.max(0.08, Math.min(1, (pt.sleepHours - 4.5) / 5.5))
                     : Math.max(0.08, Math.min(1, (pt.steps - 2000) / 10000));
                 const barH = ratio * 66;
                 const barY = 78 - barH;
+                const showAxisLabel =
+                  !isDenseRange ||
+                  i === 0 ||
+                  pt.isToday ||
+                  (i % 7 === 0 && curvePoints.length - 1 - i >= 4);
+                const dObj = isDenseRange ? new Date(pt.dateISO + 'T12:00:00') : null;
+                const axisLabel = pt.isToday
+                  ? 'Now'
+                  : isDenseRange && dObj
+                  ? `${dObj.getMonth() + 1}/${dObj.getDate()}`
+                  : pt.label;
                 return (
                   <g key={pt.dateISO}>
                     <rect
-                      x={x - 7}
+                      x={x - barW / 2}
                       y={barY}
-                      width="14"
+                      width={barW}
                       height={barH}
-                      rx="4"
+                      rx={isDenseRange ? 1.5 : 4}
                       fill="#2B3431"
                       stroke="#3A4642"
-                      strokeWidth="0.7"
+                      strokeWidth={isDenseRange ? '0.4' : '0.7'}
                     />
-                    <text
-                      x={x}
-                      y="93"
-                      textAnchor="middle"
-                      fill={pt.isToday ? '#63D4A3' : '#9CA3A0'}
-                      fontSize="8.5"
-                      fontWeight={pt.isToday ? '700' : '500'}
-                    >
-                      {pt.label}
-                    </text>
+                    {showAxisLabel && (
+                      <text
+                        x={x}
+                        y="93"
+                        textAnchor="middle"
+                        fill={pt.isToday ? '#63D4A3' : '#9CA3A0'}
+                        fontSize={isDenseRange ? '7.5' : '8.5'}
+                        fontWeight={pt.isToday ? '700' : '500'}
+                      >
+                        {axisLabel}
+                      </text>
+                    )}
                   </g>
                 );
               })}
@@ -892,7 +926,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
               <polyline
                 fill="none"
                 stroke="#63D4A3"
-                strokeWidth="2.2"
+                strokeWidth={isDenseRange ? '1.8' : '2.2'}
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 points={curvePoints
@@ -911,10 +945,10 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                     key={`m-${pt.dateISO}`}
                     cx={x}
                     cy={y}
-                    r="3.2"
+                    r={isDenseRange ? 1.8 : 3.2}
                     fill="#181C1B"
                     stroke="#63D4A3"
-                    strokeWidth="2"
+                    strokeWidth={isDenseRange ? '1.4' : '2'}
                   />
                 );
               })}

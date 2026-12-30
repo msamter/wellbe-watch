@@ -241,13 +241,13 @@ export const SomaticResetsTile: React.FC<SomaticResetsTileProps> = ({
         startHrv={biometrics.hrv}
         audioEnabled={audioEnabled}
         onToggleAudio={onToggleAudio}
-        onFinish={(shiftRating, totalMin, endHr) => {
+        onFinish={(shiftRating, totalMin, endHr, capturedStartHr) => {
           stopSanctuaryAudio();
           onCompleteReset({
             protocolId: subView.protocol.id,
             protocolName: subView.titleOverride || subView.protocol.name,
             durationMin: totalMin,
-            startHr: biometrics.hr,
+            startHr: capturedStartHr,
             endHr,
             shiftRating,
           });
@@ -1033,22 +1033,39 @@ interface ActiveResetPlayerProps {
   startHrv: number;
   audioEnabled: boolean;
   onToggleAudio: () => void;
-  onFinish: (rating: 'calmer' | 'same' | 'extended', totalMin: number, endHr: number) => void;
+  onFinish: (
+    rating: 'calmer' | 'same' | 'extended',
+    totalMin: number,
+    endHr: number,
+    capturedStartHr: number
+  ) => void;
   onExit: () => void;
   onHaptic: (color?: string) => void;
 }
 
+function mapTargetOrbScale(targetScale: number): number {
+  const norm = Math.max(0, Math.min(1, (targetScale - 0.4) / 0.6));
+  return 0.74 + norm * 0.26;
+}
+
 function computeResetOrbScale(
-  phase: SomaticProtocol['phases'][number],
+  phases: SomaticProtocol['phases'],
+  phaseIdx: number,
   phaseElapsedSec: number,
   interactiveTapAdvance?: boolean
 ): number {
-  if (interactiveTapAdvance) return phase.targetScale;
-  const phaseRatio = Math.min(1, phaseElapsedSec / Math.max(0.5, phase.durationSec));
-  if (phase.type === 'inhale') return 0.74 + phaseRatio * 0.26;
-  if (phase.type === 'inhale2') return 0.9 + phaseRatio * 0.1;
-  if (phase.type === 'exhale') return 1.0 - phaseRatio * 0.26;
-  return phase.targetScale >= 0.8 ? 1.0 : 0.78;
+  const len = phases.length;
+  const cur = phases[phaseIdx % len];
+  if (interactiveTapAdvance) return mapTargetOrbScale(cur.targetScale);
+  const prev = phases[(phaseIdx - 1 + len) % len];
+  const fromScale = mapTargetOrbScale(prev.targetScale);
+  const toScale = mapTargetOrbScale(cur.targetScale);
+  const rawRatio = Math.min(1, Math.max(0, phaseElapsedSec / Math.max(0.5, cur.durationSec)));
+  const eased =
+    rawRatio < 0.5
+      ? 4 * rawRatio * rawRatio * rawRatio
+      : 1 - Math.pow(-2 * rawRatio + 2, 3) / 2;
+  return fromScale + (toScale - fromScale) * eased;
 }
 
 const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
@@ -1075,6 +1092,7 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
     Math.max(1, Math.ceil(protocol.phases[0].durationSec))
   );
   const [completed, setCompleted] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState<string | null>(null);
 
   const orbRef = useRef<HTMLDivElement | null>(null);
   const lastPhaseRef = useRef(-1);
@@ -1097,6 +1115,7 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
   useEffect(() => {
     if (!running || completed || !audioEnabled) {
       stopSpeech();
+      if (!audioEnabled || completed) setVoiceStatus(null);
     }
   }, [running, completed, audioEnabled]);
 
@@ -1108,7 +1127,7 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
 
       if (audioEnabled) {
         if (protocol.category === 'somatic' || protocol.category === 'sensory') {
-          speakCalmAnchor(`${currentPhase.label}. ${currentPhase.cue}.`, true);
+          speakCalmAnchor(`${currentPhase.label}. ${currentPhase.cue}.`, true, setVoiceStatus);
         } else if (cycleCount < 2 && currentPhase.durationSec >= 2) {
           // Calm, unhurried breath voice cues for the first 2 cycles (skipping 1s top-up)
           const spoken =
@@ -1120,7 +1139,7 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
               ? 'Now let it go, slow and easy.'
               : '';
           if (spoken) {
-            speakCalmAnchor(spoken, true);
+            speakCalmAnchor(spoken, true, setVoiceStatus);
           }
         }
       }
@@ -1185,7 +1204,12 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
       if (orbRef.current) {
         const scale = prefersReducedMotion
           ? 1
-          : computeResetOrbScale(activePhase, phaseElapsedRef.current, protocol.interactiveTapAdvance);
+          : computeResetOrbScale(
+              protocol.phases,
+              phaseIdxRef.current,
+              phaseElapsedRef.current,
+              protocol.interactiveTapAdvance
+            );
         orbRef.current.style.transform = `scale(${scale.toFixed(4)})`;
       }
 
@@ -1208,7 +1232,27 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
   const liveHrv = Math.min(95, sessionStartHrv + Math.round(progress * 6));
   const initialOrbScale = prefersReducedMotion
     ? 1
-    : computeResetOrbScale(currentPhase, phaseElapsedRef.current, protocol.interactiveTapAdvance);
+    : computeResetOrbScale(
+        protocol.phases,
+        phaseIdxRef.current,
+        phaseElapsedRef.current,
+        protocol.interactiveTapAdvance
+      );
+  const savedMinutes = Math.max(
+    1,
+    Math.round(
+      (protocol.interactiveTapAdvance ? Math.max(60, elapsedWholeSec) : totalSeconds) / 60
+    )
+  );
+  const isLastInteractiveStep =
+    Boolean(protocol.interactiveTapAdvance) && phaseIdx === protocol.phases.length - 1;
+
+  const handleCompleteNow = () => {
+    onHaptic('#63D4A3');
+    stopSpeech();
+    setCompleted(true);
+    playConfirmChime(audioEnabledRef.current);
+  };
 
   if (completed) {
     return (
@@ -1235,7 +1279,7 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
             className="font-bold"
             onClick={() => {
               onHaptic();
-              onFinish('calmer', Math.round(totalSeconds / 60), liveHr);
+              onFinish('calmer', savedMinutes, liveHr, sessionStartHr);
             }}
           >
             Calmer
@@ -1247,7 +1291,7 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
               fullWidth
               onClick={() => {
                 onHaptic();
-                onFinish('same', Math.round(totalSeconds / 60), liveHr);
+                onFinish('same', savedMinutes, liveHr, sessionStartHr);
               }}
             >
               Same
@@ -1312,6 +1356,10 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
         onClick={() => {
           primeVoiceAudio();
           if (protocol.interactiveTapAdvance) {
+            if (isLastInteractiveStep) {
+              handleCompleteNow();
+              return;
+            }
             onHaptic();
             const nextIdx = (phaseIdxRef.current + 1) % protocol.phases.length;
             phaseIdxRef.current = nextIdx;
@@ -1320,7 +1368,9 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
             setPhaseIdx(nextIdx);
             setPhaseCountdown(Math.max(1, Math.ceil(nextPhase.durationSec)));
             if (orbRef.current) {
-              orbRef.current.style.transform = `scale(${prefersReducedMotion ? 1 : nextPhase.targetScale})`;
+              orbRef.current.style.transform = `scale(${
+                prefersReducedMotion ? 1 : mapTargetOrbScale(nextPhase.targetScale)
+              })`;
             }
           } else {
             onHaptic();
@@ -1329,7 +1379,9 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
         }}
         aria-label={
           protocol.interactiveTapAdvance
-            ? `${currentPhase.label}. Tap to advance to next grounding step`
+            ? isLastInteractiveStep
+              ? `${currentPhase.label}. Tap to finish grounding routine`
+              : `${currentPhase.label}. Tap to advance to next grounding step`
             : running
             ? `${currentPhase.label}. Pause breathing session`
             : `${currentPhase.label}. Resume breathing session`
@@ -1368,7 +1420,7 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
           </span>
           {protocol.interactiveTapAdvance && (
             <span className="mt-1.5 text-[9.5px] font-semibold text-[#93BBE0]">
-              Tap ring for next
+              {isLastInteractiveStep ? 'Tap ring to finish' : 'Tap ring for next'}
             </span>
           )}
         </div>
@@ -1381,6 +1433,12 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
 
       {/* Bottom Live Biofeedback & Controls */}
       <div className="relative z-10 flex flex-col items-center gap-1.5">
+        {voiceStatus && audioEnabled && (
+          <p role="status" aria-live="polite" className="text-[8.5px] font-medium text-[#9CA3A0]">
+            {voiceStatus}
+          </p>
+        )}
+
         <div className="font-mono text-[10px] text-[#9CA3A0] tabular-nums">
           <span>HR </span>
           <MicroRollNumber value={liveHr} />
@@ -1439,6 +1497,21 @@ const ActiveResetPlayer: React.FC<ActiveResetPlayerProps> = ({
               <VolumeX className="h-4 w-4" />
             )}
           </ExpressiveIconButton>
+
+          {protocol.interactiveTapAdvance && (
+            <ExpressiveIconButton
+              variant="tonal"
+              size={36}
+              surfaceColor="#152920"
+              accentColor="#63D4A3"
+              borderColor="rgba(99,212,163,0.45)"
+              ariaLabel="Finish grounding routine and save"
+              title="Complete & Save"
+              onClick={handleCompleteNow}
+            >
+              <Check className="h-4 w-4 stroke-[2.5]" />
+            </ExpressiveIconButton>
+          )}
         </div>
       </div>
     </div>

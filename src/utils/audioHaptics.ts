@@ -387,10 +387,10 @@ async function fetchCalmAnchorBase64(
         data.code === 'MISSING_API_KEY'
       ) {
         serverTtsBackoffUntil = Date.now() + 30_000;
-        serverTtsNotice = 'Studio voice offline · using browser voice';
+        serverTtsNotice = 'Using calm device voice';
       } else {
         serverTtsBackoffUntil = Date.now() + 12_000;
-        serverTtsNotice = 'Studio voice busy · using browser voice';
+        serverTtsNotice = 'Studio voice busy · using device voice';
       }
       throw new Error(data.error || `Voice guidance unavailable (${res.status}).`);
     }
@@ -720,7 +720,7 @@ export function speakCalmAnchor(
     }
 
     if (sessionId !== activeSpeechSessionId) return;
-    onError?.(serverTtsNotice || 'Studio voice offline · using browser voice');
+    onError?.(serverTtsNotice || 'Using calm device voice');
     await speakWithLockedDeviceVoice(text, preset, sessionId);
   };
 

@@ -313,6 +313,13 @@ async function startServer() {
     }
   });
 
+  app.use('/api', (_req, res) => {
+    res.status(404).json({
+      error: 'API route not found.',
+      code: 'API_NOT_FOUND',
+    });
+  });
+
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

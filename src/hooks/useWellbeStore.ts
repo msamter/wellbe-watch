@@ -694,16 +694,19 @@ export function useWellbeStore() {
     []
   );
 
-  const triggerStressSpike = useCallback(() => {
+  const triggerStressSpike = useCallback((): { suppressedByDnd: boolean } => {
     const spikeHr = 104;
     const spikeHrv = 29;
+    const dndPaused = stateRef.current.settings.dndStressAlerts;
     const alert: StressAlertItem = {
       id: `spike-${Date.now()}`,
       timestamp: new Date().toISOString(),
       appName: 'WELLBE+',
       category: 'wellbe-alert',
       title: 'Elevated Body Response',
-      detail: `HR ${spikeHr} bpm · cEDA spike detected on Pixel Watch`,
+      detail: dndPaused
+        ? `HR ${spikeHr} bpm · cEDA spike logged quietly (DND On)`
+        : `HR ${spikeHr} bpm · cEDA spike detected on Pixel Watch`,
       hr: spikeHr,
       cedaLevel: 'elevated',
       actionLabel: 'Voice Anchor',
@@ -724,7 +727,10 @@ export function useWellbeStore() {
       notifications: [alert, ...prev.notifications].slice(0, 10),
     }));
 
-    setActiveStressAlert(alert);
+    if (!dndPaused) {
+      setActiveStressAlert(alert);
+    }
+    return { suppressedByDnd: dndPaused };
   }, []);
 
   const dismissNotification = useCallback((id: string) => {
@@ -832,7 +838,7 @@ export function useWellbeStore() {
     const cur = stateRef.current;
     const payload = {
       exportedAt: new Date().toISOString(),
-      app: 'WELLBE+ (3.2) for Google Pixel Watch',
+      app: 'WELLBE+ Watch for Google Pixel Watch',
       storage: 'local-first',
       summary7d: computeAnalyticsSummary(cur, 7),
       summary30d: computeAnalyticsSummary(cur, 30),
@@ -905,7 +911,7 @@ export function useWellbeStore() {
     const cur = stateRef.current;
     const s = computeAnalyticsSummary(cur, rangeDays);
     const md = [
-      `# WELLBE+ (3.2) Clinical Summary — Last ${rangeDays} Days`,
+      `# WELLBE+ Watch Clinical Summary — Last ${rangeDays} Days`,
       `Generated: ${new Date().toLocaleString()} · Source: Pixel Watch Local-First Vault`,
       ``,
       `## Emotional Distribution (RULER · ${s.totalMoods} Check-Ins)`,

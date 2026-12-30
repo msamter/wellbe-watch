@@ -93,10 +93,14 @@ export default function App() {
   const [therapistModalOpen, setTherapistModalOpen] = useState(false);
   const [exportFlashSeq, setExportFlashSeq] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [stressSpikeNote, setStressSpikeNote] = useState<string | null>(null);
   const [recentlyLoggedMood, setRecentlyLoggedMood] = useState<{ id: string; seq: number } | null>(
     null
   );
   const syncTimerRef = useRef<number | null>(null);
+  const syncNoticeTimerRef = useRef<number | null>(null);
+  const spikeNoteTimerRef = useRef<number | null>(null);
 
   // Watch sub-view & rotary crown plumbing
   const [somaticExternalSubView, setSomaticExternalSubView] = useState<SomaticSubView | null>(null);
@@ -163,11 +167,25 @@ export default function App() {
     setAnchorVoicePreset(state.settings.anchorVoice || 'tender');
   }, [state.settings.anchorVoice]);
 
+  useEffect(() => {
+    if (state.settings.btConnected || state.settings.wifiEnabled) {
+      setSyncNotice(null);
+    }
+  }, [state.settings.btConnected, state.settings.wifiEnabled]);
+
+  useEffect(() => {
+    if (!state.settings.dndStressAlerts) {
+      setStressSpikeNote(null);
+    }
+  }, [state.settings.dndStressAlerts]);
+
   // Clean up timers on unmount
   useEffect(() => {
     return () => {
       if (scrollHideTimerRef.current) window.clearTimeout(scrollHideTimerRef.current);
       if (exportFlashTimerRef.current) window.clearTimeout(exportFlashTimerRef.current);
+      if (syncNoticeTimerRef.current) window.clearTimeout(syncNoticeTimerRef.current);
+      if (spikeNoteTimerRef.current) window.clearTimeout(spikeNoteTimerRef.current);
     };
   }, []);
 
@@ -236,33 +254,47 @@ export default function App() {
     dismissStressAlert();
     setQuickSettingsOpen(false);
     setNotificationsOpen(false);
+    setHasSubView(false);
     setHasScrollOverflow(false);
     scrollProgress.set(0);
+    if (state.settings.aodEnabled) {
+      updateSettings({ aodEnabled: false });
+    }
     setStageTransition((prev) => ({ seq: prev.seq + 1, kind: 'radial' }));
     setActiveTile(5);
     setAutoStartPanicSeq((n) => n + 1);
     triggerHaptic('#F0B0A3');
-  }, [dismissStressAlert, scrollProgress, triggerHaptic]);
+  }, [dismissStressAlert, scrollProgress, state.settings.aodEnabled, triggerHaptic, updateSettings]);
 
   const launchProtocol = useCallback(
     (protocolId: string, minsOverride?: number) => {
       primeVoiceAudio();
       const proto = SOMATIC_PROTOCOLS.find((p) => p.id === protocolId) || SOMATIC_PROTOCOLS[0];
-      setActiveTile(2);
+      if (state.settings.aodEnabled) {
+        updateSettings({ aodEnabled: false });
+      }
+      handleSelectTile(2, true);
       setSomaticExternalSubView({
         type: 'player',
         protocol: proto,
         durationMin: minsOverride ?? state.settings.defaultResetMinutes,
       });
-      triggerHaptic();
     },
-    [state.settings.defaultResetMinutes, triggerHaptic]
+    [handleSelectTile, state.settings.aodEnabled, state.settings.defaultResetMinutes, updateSettings]
   );
+
+  const handleWakeFromAod = useCallback(() => {
+    updateSettings({ aodEnabled: false });
+    triggerHaptic('#63D4A3');
+  }, [triggerHaptic, updateSettings]);
 
   const handleSideButtonPress = useCallback(() => {
     dismissStressAlert();
     setQuickSettingsOpen(false);
     setNotificationsOpen(false);
+    if (state.settings.aodEnabled) {
+      updateSettings({ aodEnabled: false });
+    }
     if (panicActive) {
       stopSpeech();
       stopSanctuaryAudio();
@@ -274,13 +306,28 @@ export default function App() {
       handleSelectTile(1, true);
       triggerHaptic('#F0D57B');
     }
-  }, [activeTile, hasSubView, panicActive, dismissStressAlert, handleSelectTile, triggerHaptic]);
+  }, [
+    activeTile,
+    hasSubView,
+    panicActive,
+    state.settings.aodEnabled,
+    dismissStressAlert,
+    handleSelectTile,
+    triggerHaptic,
+    updateSettings,
+  ]);
 
   const handleCrownNudge = useCallback(
     (delta: number) => {
       playCrownClick(state.settings.audioEnabled);
       if (state.settings.hapticsEnabled) {
         setHapticPulseSeq((n) => n + 1);
+      }
+
+      if (state.settings.aodEnabled && !quickSettingsOpen && !notificationsOpen && !activeStressAlert) {
+        updateSettings({ aodEnabled: false });
+        triggerHaptic('#63D4A3');
+        return;
       }
 
       // Context-aware crown physics on Watch Home (0):
@@ -291,8 +338,7 @@ export default function App() {
         !hasSubView &&
         !quickSettingsOpen &&
         !notificationsOpen &&
-        !activeStressAlert &&
-        !state.settings.aodEnabled
+        !activeStressAlert
       ) {
         if (delta < 0) {
           setQuickSettingsOpen(false);
@@ -321,6 +367,7 @@ export default function App() {
       notificationsOpen,
       activeStressAlert,
       triggerHaptic,
+      updateSettings,
     ]
   );
 
@@ -348,8 +395,8 @@ export default function App() {
   }, [activeTile, scrollProgress, triggerHaptic]);
 
   const handleBackGesture = useCallback(() => {
-    triggerHaptic();
     if (quickSettingsOpen) {
+      triggerHaptic();
       setQuickSettingsOpen(false);
       if (NON_SCROLLABLE_TILES.has(activeTile)) {
         setHasScrollOverflow(false);
@@ -359,6 +406,7 @@ export default function App() {
       return;
     }
     if (notificationsOpen) {
+      triggerHaptic();
       setNotificationsOpen(false);
       if (NON_SCROLLABLE_TILES.has(activeTile)) {
         setHasScrollOverflow(false);
@@ -368,15 +416,17 @@ export default function App() {
       return;
     }
     if (activeStressAlert) {
+      triggerHaptic();
       dismissStressAlert();
       return;
     }
     if (hasSubView) {
+      triggerHaptic();
       setBackSignal((n) => n + 1);
       return;
     }
     if (activeTile !== 0) {
-      setActiveTile(0);
+      handleSelectTile(0, false, 'left');
     }
   }, [
     triggerHaptic,
@@ -386,6 +436,7 @@ export default function App() {
     dismissStressAlert,
     hasSubView,
     activeTile,
+    handleSelectTile,
     scrollProgress,
   ]);
 
@@ -401,6 +452,19 @@ export default function App() {
   }, [exportJSON, state.settings.audioEnabled]);
 
   const handleSyncWatch = useCallback(() => {
+    const btOn = state.settings.btConnected ?? true;
+    const wifiOn = state.settings.wifiEnabled ?? true;
+    if (!btOn && !wifiOn) {
+      triggerHaptic('#E8C96D');
+      setSyncNotice('Enable Bluetooth or Wi-Fi in Settings to sync.');
+      if (syncNoticeTimerRef.current) window.clearTimeout(syncNoticeTimerRef.current);
+      syncNoticeTimerRef.current = window.setTimeout(() => {
+        setSyncNotice(null);
+        syncNoticeTimerRef.current = null;
+      }, 3600);
+      return;
+    }
+    setSyncNotice(null);
     triggerHaptic('#63D4A3');
     setIsSyncing(true);
     if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
@@ -408,7 +472,7 @@ export default function App() {
       syncNow();
       setIsSyncing(false);
     }, 950);
-  }, [syncNow, triggerHaptic]);
+  }, [state.settings.btConnected, state.settings.wifiEnabled, syncNow, triggerHaptic]);
 
   const isDesktopLayout = viewport.w >= DESKTOP_STUDIO_BREAKPOINT;
   const isDesktopLayoutRef = useRef(isDesktopLayout);
@@ -434,7 +498,17 @@ export default function App() {
   }, []);
   const handleTriggerStressSpike = useCallback(() => {
     triggerHaptic();
-    triggerStressSpike();
+    const { suppressedByDnd } = triggerStressSpike();
+    if (suppressedByDnd) {
+      setStressSpikeNote('Spike logged quietly to Watch Notifications (DND On).');
+      if (spikeNoteTimerRef.current) window.clearTimeout(spikeNoteTimerRef.current);
+      spikeNoteTimerRef.current = window.setTimeout(() => {
+        setStressSpikeNote(null);
+        spikeNoteTimerRef.current = null;
+      }, 4500);
+      return;
+    }
+    setStressSpikeNote(null);
     if (!isDesktopLayoutRef.current) {
       setCompanionOpen(false);
     }
@@ -827,6 +901,7 @@ export default function App() {
                   active={notificationsOpen}
                   timeText={timeText}
                   notifications={state.notifications}
+                  dndStressAlerts={state.settings.dndStressAlerts}
                   crownDelta={notificationsOpen ? crownDelta : IDLE_CROWN}
                   onScrollReport={notificationsOpen ? handleScrollReport : NOOP_SCROLL_REPORT}
                   onLaunchPanic={launchVoicePanicAnchor}
@@ -850,6 +925,9 @@ export default function App() {
                   onUpdateSettings={updateSettings}
                   onToggleCharging={handleToggleCharging}
                   onQuickExport={handleWatchExport}
+                  onSyncWatch={handleSyncWatch}
+                  isSyncing={isSyncing}
+                  syncNotice={syncNotice}
                   onClose={handleCloseVerticalOverlay}
                   onHaptic={triggerHaptic}
                 />
@@ -865,6 +943,8 @@ export default function App() {
               stageTransition={stageTransition}
               caseFinish={state.settings.caseFinish}
               aodEnabled={state.settings.aodEnabled}
+              brightnessPct={state.settings.brightnessPct}
+              onWakeAod={handleWakeFromAod}
               panicActive={panicActive}
               overlayOpen={overlayOpen}
               showLegend={false}
@@ -881,12 +961,15 @@ export default function App() {
                     latestMood={latestMood}
                     biometrics={state.liveBiometrics}
                     aodEnabled={state.settings.aodEnabled}
+                    btConnected={state.settings.btConnected}
+                    wifiEnabled={state.settings.wifiEnabled}
                     unreadCount={unreadNotificationCount}
                     isSyncing={isSyncing}
                     onJumpTile={handleSelectTile}
                     onLaunchPanic={launchVoicePanicAnchor}
                     onOpenNotifications={handleOpenNotificationsDirect}
                     onToggleCharging={handleToggleCharging}
+                    onWakeAod={handleWakeFromAod}
                     onHaptic={triggerHaptic}
                   />
                 )}
@@ -896,6 +979,7 @@ export default function App() {
                     timeText={timeText}
                     preselectedTags={EMPTY_TAGS}
                     onLogMood={handleRulerLogMood}
+                    onToggleTag={toggleTagOnMood}
                     onLaunchPanic={launchVoicePanicAnchor}
                     onLaunchProtocol={handleLaunchProtocolDefault}
                     onOpenMoodLog={handleOpenMoodLog}
@@ -941,6 +1025,7 @@ export default function App() {
                     onJumpToEmotions={handleJumpToEmotions}
                     onSyncNow={handleSyncWatch}
                     isSyncing={isSyncing}
+                    syncNotice={syncNotice}
                     onSubViewChange={setHasSubView}
                     crownDelta={tileCrownDelta}
                     onScrollReport={tileScrollReport}
@@ -1053,12 +1138,16 @@ export default function App() {
               activeTile={activeTile}
               onSelectTile={handleSelectTileFromStudio}
               biometrics={state.liveBiometrics}
+              todaySteps={todaySteps}
               settings={state.settings}
               exportFlashSeq={exportFlashSeq}
               onUpdateBiometrics={updateBiometrics}
+              onUpdateTodaySteps={updateTodaySteps}
               onTriggerStressSpike={handleTriggerStressSpike}
               onSyncWatch={handleSyncWatch}
               isSyncing={isSyncing}
+              syncNotice={syncNotice}
+              stressSpikeNote={stressSpikeNote}
               onUpdateSettings={updateSettings}
               onOpenTherapistModal={handleOpenTherapistModal}
               onExportJSON={exportJSON}
@@ -1088,12 +1177,16 @@ export default function App() {
               activeTile={activeTile}
               onSelectTile={handleSelectTileFromStudio}
               biometrics={state.liveBiometrics}
+              todaySteps={todaySteps}
               settings={state.settings}
               exportFlashSeq={exportFlashSeq}
               onUpdateBiometrics={updateBiometrics}
+              onUpdateTodaySteps={updateTodaySteps}
               onTriggerStressSpike={handleTriggerStressSpike}
               onSyncWatch={handleSyncWatch}
               isSyncing={isSyncing}
+              syncNotice={syncNotice}
+              stressSpikeNote={stressSpikeNote}
               onUpdateSettings={updateSettings}
               onOpenTherapistModal={handleOpenTherapistModal}
               onExportJSON={exportJSON}

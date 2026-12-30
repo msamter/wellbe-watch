@@ -143,7 +143,7 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
           <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
-                WELLBE+ (3.2) · Pixel Watch Local-First Summary
+                WELLBE+ Watch · Pixel Watch Local-First Summary
               </p>
               <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
                 Emotional &amp; Autonomic Clinical Digest ({rangeDays} Days)
@@ -321,7 +321,7 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
-                  {summary.dailyCurve.map((row) => (
+                  {summary.dailyCurve.slice(-7).map((row) => (
                     <tr key={row.dateISO}>
                       <td className="py-1.5 font-sans font-medium text-slate-800">{row.dateISO}</td>
                       <td className="py-1.5 text-slate-600">{row.count}</td>
@@ -339,7 +339,7 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
 
           {/* Footer note */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-[11px] text-slate-600">
-            <span>WELLBE+ (3.2) for Google Pixel Watch · Local-First Behavioral Health Export</span>
+            <span>WELLBE+ Watch for Google Pixel Watch · Local-First Behavioral Health Export</span>
             <span className="no-print flex items-center gap-1 text-emerald-700 font-medium">
               <Download className="h-3 w-3" /> Ready for therapy session review
             </span>

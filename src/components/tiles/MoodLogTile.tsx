@@ -43,6 +43,7 @@ interface MoodLogTileProps {
   onJumpToEmotions: () => void;
   onSyncNow?: () => void;
   isSyncing?: boolean;
+  syncNotice?: string | null;
   onSubViewChange?: (active: boolean) => void;
   crownDelta: { seq: number; delta: number };
   onScrollReport: (ratio: number, hasOverflow: boolean) => void;
@@ -87,6 +88,7 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
   onJumpToEmotions,
   onSyncNow,
   isSyncing = false,
+  syncNotice = null,
   onSubViewChange,
   crownDelta,
   onScrollReport,
@@ -98,6 +100,7 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
   const prefersReducedMotion = useReducedMotion();
   const [filter, setFilter] = useState<LogFilter>('all');
   const [filterSeq, setFilterSeq] = useState(0);
+  const [visibleLimit, setVisibleLimit] = useState(40);
   const [selectedMoodId, setSelectedMoodId] = useState<string | null>(null);
   const [selectedGratitudeId, setSelectedGratitudeId] = useState<string | null>(null);
   const [highlightedMood, setHighlightedMood] = useState<{ id: string; seq: number } | null>(
@@ -157,7 +160,7 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
     };
   }, [moods, gratitudes]);
 
-  const timeline = useMemo<TimelineItem[]>(() => {
+  const fullTimeline = useMemo<TimelineItem[]>(() => {
     const items: TimelineItem[] = [];
 
     if (filter === 'all' || filter === 'gratitude') {
@@ -174,10 +177,13 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
       }
     }
 
-    return items
-      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-      .slice(0, 40);
+    return items.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
   }, [moods, gratitudes, filter]);
+
+  const timeline = useMemo(
+    () => fullTimeline.slice(0, visibleLimit),
+    [fullTimeline, visibleLimit]
+  );
 
   // Sub-view A: Mood Entry Detail Sheet (1:1 left-edge back peek supported)
   if (selectedMood) {
@@ -442,6 +448,11 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
                 </ExpressiveButton>
               )}
             </div>
+            {syncNotice && (
+              <p role="status" aria-live="polite" className="mt-1 text-[9.5px] font-medium text-[#E8C96D]">
+                {syncNotice}
+              </p>
+            )}
           </div>
 
           {/* M3 Expressive Shape-Morphing Category Filter Chips (Pill -> 10px Rounded Square on Select) */}
@@ -467,6 +478,7 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
                   onClick={() => {
                     onHaptic(opt.dotColor || '#63D4A3');
                     setFilter(opt.id);
+                    setVisibleLimit(40);
                     setFilterSeq((s) => s + 1);
                   }}
                 />
@@ -663,6 +675,24 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
                     </motion.button>
                   );
                 })}
+
+                {fullTimeline.length > timeline.length && (
+                  <div className="mt-1 flex flex-col items-center gap-1.5 pb-1 text-center">
+                    <p className="font-mono text-[9.5px] text-[#9CA3A0] tabular-nums">
+                      {`Showing ${timeline.length} of ${fullTimeline.length}`}
+                    </p>
+                    <ExpressiveButton
+                      variant="outlined"
+                      size="xs"
+                      onClick={() => {
+                        onHaptic('#63D4A3');
+                        setVisibleLimit((lim) => lim + 40);
+                      }}
+                    >
+                      {`Load ${Math.min(40, fullTimeline.length - timeline.length)} older`}
+                    </ExpressiveButton>
+                  </div>
+                )}
               </motion.div>
             )}
           </AnimatePresence>

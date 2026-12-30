@@ -20,6 +20,7 @@ interface TrendsAnalyticsTileProps {
   timeText: string;
   state: WellbeState;
   rangeDays: 7 | 30;
+  previewMode?: GaugePreviewMode;
   onChangeRange: (days: 7 | 30) => void;
   onStartReset: (protocolId: string) => void;
   onOpenFullTherapistSheet: () => void;
@@ -31,7 +32,7 @@ interface TrendsAnalyticsTileProps {
   backSignal?: number;
 }
 
-type GaugePreviewMode = 'live' | 'balanced' | 'strained' | 'high';
+export type GaugePreviewMode = 'live' | 'balanced' | 'strained' | 'high';
 type MindBodyMetric = 'sleep' | 'steps';
 
 function polarPt(cx: number, cy: number, r: number, angleDeg: number) {
@@ -52,6 +53,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
   timeText,
   state,
   rangeDays,
+  previewMode = 'live',
   onChangeRange,
   onStartReset,
   onOpenFullTherapistSheet,
@@ -65,7 +67,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
   const prefersReducedMotion = useReducedMotion();
   const [showDigest, setShowDigest] = useState(false);
   const [selectedDayIdx, setSelectedDayIdx] = useState(6);
-  const [gaugeMode, setGaugeMode] = useState<GaugePreviewMode>('live');
+  const gaugeMode: GaugePreviewMode = previewMode;
   const [mindBodyMetric, setMindBodyMetric] = useState<MindBodyMetric>('sleep');
   const [rangeRefreshing, setRangeRefreshing] = useState(false);
   const rangeTimerRef = useRef<number | null>(null);
@@ -196,8 +198,11 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
         days.length > 1
           ? leftPad + (i / (days.length - 1)) * (rightPad - leftPad)
           : 120;
-      const clampedScore = Math.max(1, Math.min(5, d.score));
-      const y = bottomPad - ((clampedScore - 1) / 4) * (bottomPad - topPad);
+      const clampedScore = d.score !== null ? Math.max(1, Math.min(5, d.score)) : null;
+      const y =
+        clampedScore !== null
+          ? bottomPad - ((clampedScore - 1) / 4) * (bottomPad - topPad)
+          : null;
       return { ...d, x, y, idx: i };
     });
   }, [summary.dailyCurve]);
@@ -220,12 +225,20 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
     });
   }, [curvePoints]);
 
-  const moodPolyline = curvePoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-  const moodAreaPath = curvePoints.length
-    ? `M ${curvePoints[0].x.toFixed(1)},82 L ${curvePoints
-        .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
-        .join(' L ')} L ${curvePoints[curvePoints.length - 1].x.toFixed(1)},82 Z`
-    : '';
+  const scoredCurvePoints = useMemo(
+    () => curvePoints.filter((p): p is (typeof curvePoints)[number] & { y: number } => p.y !== null),
+    [curvePoints]
+  );
+
+  const moodPolyline = scoredCurvePoints
+    .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+    .join(' ');
+  const moodAreaPath =
+    scoredCurvePoints.length >= 2
+      ? `M ${scoredCurvePoints[0].x.toFixed(1)},82 L ${scoredCurvePoints
+          .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+          .join(' L ')} L ${scoredCurvePoints[scoredCurvePoints.length - 1].x.toFixed(1)},82 Z`
+      : '';
 
   const activeDay = curvePoints[selectedDayIdx] || curvePoints[curvePoints.length - 1];
 
@@ -287,7 +300,11 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
             <div className="rounded-[20px] border border-[#2B312F] bg-[#181C1B] p-3">
               <p className="text-[10.5px] font-semibold text-[#9CA3A0]">Sleep-Mood Pattern</p>
               <p className="mt-1 font-mono text-[11px] text-[#E5E9E7] tabular-nums">
-                {`7h+ Sleep: ${summary.goodSleepMoodAvg}/5 · <7h: ${summary.shortSleepMoodAvg}/5`}
+                {`7h+ Sleep: ${
+                  summary.goodSleepMoodAvg !== null ? `${summary.goodSleepMoodAvg}/5` : '—'
+                } · <7h: ${
+                  summary.shortSleepMoodAvg !== null ? `${summary.shortSleepMoodAvg}/5` : '—'
+                }`}
               </p>
               <p className="mt-1 text-[11px] leading-snug text-[#D1D6D4]">
                 {`Avg HR drop during resets: −${summary.avgResetHrDrop} bpm (${summary.calmerRatePct}% calmer).`}
@@ -316,8 +333,8 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
       <WearScrollColumn
         crownDelta={crownDelta}
         onScrollReport={onScrollReport}
-        paddingTopClass="pt-[46px]"
-        paddingBottomClass="pb-[54px]"
+        paddingTopClass="pt-[52px]"
+        paddingBottomClass="pb-[72px]"
       >
         <div className="flex flex-col gap-3">
           {/* Header: Date Range + M3 Expressive 7D / 30D Toggle + Shape-Morphing Therapist Summary Button */}
@@ -384,6 +401,49 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                 transition={prefersReducedMotion ? m3Springs.defaultEffects : m3Springs.defaultSpatial}
                 className="flex flex-col gap-3"
               >
+          {/* 0. 24h Shift Glance Card */}
+          {(() => {
+            const nowMs = Date.now();
+            const dayAgoMs = nowMs - 24 * 60 * 60 * 1000;
+            const latestTodayMood = state.moods.find(
+              (m) => new Date(m.timestamp).getTime() >= dayAgoMs
+            );
+            const recentReset = state.resets.find(
+              (r) => new Date(r.timestamp).getTime() >= dayAgoMs
+            );
+            const resetDrop = recentReset
+              ? Math.max(0, recentReset.startHr - recentReset.endHr)
+              : 0;
+            return (
+              <div className="rounded-[20px] border border-[#2A4D3D]/70 bg-[#15221C]/85 px-3.5 py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#8FD8B5]">
+                    24h Shift Glance
+                  </span>
+                  <span className="font-mono text-[10px] text-[#9CA3A0] tabular-nums">
+                    {`HR ${state.liveBiometrics.hr} bpm · HRV ${state.liveBiometrics.hrv} ms`}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11.5px] font-semibold text-[#F4F6F5]">
+                  {latestTodayMood
+                    ? `Latest check-in: ${latestTodayMood.emotion}`
+                    : 'No check-in logged yet today'}
+                </p>
+                {recentReset ? (
+                  <p className="mt-0.5 font-mono text-[10px] text-[#A4DCC0] tabular-nums">
+                    {`Last reset (${recentReset.protocolName}): ${
+                      resetDrop > 0 ? `−${resetDrop} bpm · ` : ''
+                    }${recentReset.shiftRating === 'calmer' ? 'Felt calmer' : 'Completed'}`}
+                  </p>
+                ) : (
+                  <p className="mt-0.5 text-[10px] text-[#D1D6D4]">
+                    {`Ready to log a quick reset anytime · 7D avg HR ${summary.avgHr} bpm`}
+                  </p>
+                )}
+              </div>
+            );
+          })()}
+
           {/* 1. Emotional Distribution — Animated 280ms SVG Donut Ring + All 5 Affective Buckets */}
           <div className="rounded-[22px] border border-[#2B312F] bg-[#181C1B] p-3.5">
             <div className="flex items-center justify-between gap-2">
@@ -456,11 +516,13 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                   </div>
                   <div className="mt-1 h-[6px] w-full overflow-hidden rounded-full bg-[#242A27]">
                     <div
-                      className="h-full rounded-full"
+                      className="h-full w-full origin-left rounded-full motion-safe:transition-transform"
                       style={{
-                        width: `${Math.max(bucket.pct > 0 ? 4 : 0, bucket.pct)}%`,
+                        transform: `scaleX(${Math.max(bucket.pct > 0 ? 0.04 : 0, bucket.pct / 100)})`,
                         backgroundColor: bucket.color,
-                        transition: `width 280ms cubic-bezier(0.2, 0.9, 0.2, 1) ${Math.min(idx * 20, 80)}ms`,
+                        transitionDuration: '280ms',
+                        transitionTimingFunction: 'cubic-bezier(0.2, 0.9, 0.2, 1)',
+                        transitionDelay: `${Math.min(idx * 20, 80)}ms`,
                       }}
                     />
                   </div>
@@ -475,7 +537,9 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
               <h3 className="text-[12.5px] font-bold text-[#F4F6F5]">{`${rangeDays}-Day Mood Curve`}</h3>
               {activeDay && (
                 <span className="font-mono text-[10px] font-semibold text-[#63D4A3] tabular-nums">
-                  {`${activeDay.dateShort} · ${activeDay.score}/5`}
+                  {`${activeDay.dateShort} · ${
+                    activeDay.score !== null ? `${activeDay.score}/5` : 'No logs'
+                  }`}
                 </span>
               )}
             </div>
@@ -488,7 +552,9 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
               role="img"
               aria-label={
                 activeDay
-                  ? `${rangeDays}-day mood curve. Selected day ${activeDay.dateShort}, score ${activeDay.score} out of 5`
+                  ? `${rangeDays}-day mood curve. Selected day ${activeDay.dateShort}, ${
+                      activeDay.score !== null ? `score ${activeDay.score} out of 5` : 'no mood logs'
+                    }`
                   : `${rangeDays}-day mood curve`
               }
               className="mt-2 overflow-visible"
@@ -537,6 +603,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
               {/* Clickable Day Nodes (pointer-synced; keyboard/SR users use the day selector buttons below) */}
               {curvePoints.map((pt) => {
                 const isSelected = pt.idx === selectedDayIdx;
+                const cy = pt.y ?? 45;
                 return (
                   <g
                     key={pt.dateISO}
@@ -547,15 +614,29 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                     }}
                     className="cursor-pointer"
                   >
-                    <circle cx={pt.x} cy={pt.y} r={isDenseRange ? 6 : 10} fill="transparent" />
-                    <circle
-                      cx={pt.x}
-                      cy={pt.y}
-                      r={isSelected ? 4.4 : isDenseRange ? 1.8 : 3.2}
-                      fill={isSelected ? '#63D4A3' : '#181C1B'}
-                      stroke="#63D4A3"
-                      strokeWidth={isSelected || !isDenseRange ? 2 : 1.4}
-                    />
+                    <circle cx={pt.x} cy={cy} r={isDenseRange ? 6 : 10} fill="transparent" />
+                    {pt.y !== null ? (
+                      <circle
+                        cx={pt.x}
+                        cy={pt.y}
+                        r={isSelected ? 4.4 : isDenseRange ? 1.8 : 3.2}
+                        fill={isSelected ? '#63D4A3' : '#181C1B'}
+                        stroke="#63D4A3"
+                        strokeWidth={isSelected || !isDenseRange ? 2 : 1.4}
+                      />
+                    ) : (
+                      isSelected && (
+                        <circle
+                          cx={pt.x}
+                          cy={45}
+                          r={3.5}
+                          fill="#181C1B"
+                          stroke="#9CA3A0"
+                          strokeDasharray="2 2"
+                          strokeWidth={1.5}
+                        />
+                      )
+                    )}
                   </g>
                 );
               })}
@@ -569,7 +650,9 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                   <ExpressiveSegmentButton
                     key={pt.dateISO}
                     selected={isSelected}
-                    aria-label={`${pt.dateShort}: mood score ${pt.score.toFixed(1)} out of 5`}
+                    aria-label={`${pt.dateShort}: ${
+                      pt.score !== null ? `mood score ${pt.score.toFixed(1)} out of 5` : 'no mood logs'
+                    }`}
                     selectedBg="#63D4A3"
                     selectedColor="#0B1A13"
                     selectedBorder="#63D4A3"
@@ -592,67 +675,75 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                         isSelected ? 'text-[#0B1A13]/85 font-bold' : 'text-[#9CA3A0]'
                       }`}
                     >
-                      {pt.score.toFixed(1)}
+                      {pt.score !== null ? pt.score.toFixed(1) : '—'}
                     </span>
                   </ExpressiveSegmentButton>
                 );
               })}
             </div>
 
-            {/* Selected Day Biometric Context Strip */}
+            {/* Selected Day Stepper (keyboard & SR parity across all 7D/30D points) */}
             {activeDay && (
-              <div className="mt-2.5 rounded-[12px] border border-[#2B312F] bg-[#121514] px-2.5 py-2 text-center font-mono text-[10px] text-[#D1D6D4] tabular-nums">
-                <span className="font-sans font-semibold text-[#F4F6F5]">
-                  {activeDay.dateShort}
-                </span>
-                {` · Sleep ${activeDay.sleepHours.toFixed(1)}h · HRV ${activeDay.avgHrv}ms · ${activeDay.steps.toLocaleString()} steps`}
+              <div className="mt-2 flex items-center justify-between gap-1.5 rounded-[14px] border border-[#2B312F] bg-[#121514] px-1.5 py-1">
+                <button
+                  type="button"
+                  disabled={selectedDayIdx <= 0}
+                  aria-label="Previous day"
+                  onClick={() => {
+                    onHaptic();
+                    setSelectedDayIdx((idx) => Math.max(0, idx - 1));
+                  }}
+                  className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border border-[#2B312F] bg-[#181C1B] text-[#E5E9E7] transition-colors hover:bg-[#202523] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/75 disabled:opacity-35"
+                >
+                  <span aria-hidden="true" className="text-[12px] leading-none">
+                    ‹
+                  </span>
+                </button>
+                <div className="min-w-0 text-center font-mono text-[10px] text-[#D1D6D4] tabular-nums">
+                  <span className="font-sans font-semibold text-[#F4F6F5]">
+                    {activeDay.dateShort}
+                  </span>
+                  {` · Sleep ${activeDay.sleepHours.toFixed(1)}h · HRV ${activeDay.avgHrv}ms`}
+                  <div className="text-[10px] text-[#9CA3A0]">
+                    {`${activeDay.steps.toLocaleString()} steps · ${
+                      activeDay.score !== null ? `Mood ${activeDay.score}/5` : 'No mood logs'
+                    }`}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={selectedDayIdx >= curvePoints.length - 1}
+                  aria-label="Next day"
+                  onClick={() => {
+                    onHaptic();
+                    setSelectedDayIdx((idx) => Math.min(curvePoints.length - 1, idx + 1));
+                  }}
+                  className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border border-[#2B312F] bg-[#181C1B] text-[#E5E9E7] transition-colors hover:bg-[#202523] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/75 disabled:opacity-35"
+                >
+                  <span aria-hidden="true" className="text-[12px] leading-none">
+                    ›
+                  </span>
+                </button>
               </div>
             )}
           </div>
 
-          {/* 3. Burnout Resilience Gauge — Autonomic Load Model */}
+          {/* 3. Recovery Reserve Gauge — Autonomic Load Model */}
           <div className="rounded-[22px] border border-[#2B312F] bg-[#181C1B] p-3.5">
-            <div className="flex items-center gap-1.5 text-[9.5px] font-semibold text-[#9CA3A0]">
-              <Activity className="h-3 w-3 text-[#63D4A3]" />
-              <span>Autonomic Load Model</span>
+            <div className="flex items-center justify-between gap-2 text-[9.5px] font-semibold text-[#9CA3A0]">
+              <span className="flex items-center gap-1.5">
+                <Activity className="h-3 w-3 text-[#63D4A3]" />
+                <span>Autonomic Load Model</span>
+              </span>
+              {gaugeMode !== 'live' && (
+                <span className="rounded-full border border-[#63D4A3]/45 bg-[#152920] px-2 py-0.5 text-[9px] text-[#A4DCC0]">
+                  Studio Preview
+                </span>
+              )}
             </div>
             <h3 className="mt-0.5 text-[12.5px] font-bold text-[#F4F6F5]">
-              Burnout Resilience Gauge
+              Recovery Reserve Gauge
             </h3>
-
-            {/* Live / Balanced / Strained / High Interactive Selector */}
-            <div className="mt-2 grid grid-cols-4 gap-1 rounded-[14px] border border-[#2B312F] bg-[#121514] p-0.5">
-              {(
-                [
-                  { id: 'live', label: 'Live' },
-                  { id: 'balanced', label: 'Bal' },
-                  { id: 'strained', label: 'Strain' },
-                  { id: 'high', label: 'High' },
-                ] as const
-              ).map((tab) => {
-                const active = gaugeMode === tab.id;
-                return (
-                  <ExpressiveSegmentButton
-                    key={tab.id}
-                    selected={active}
-                    selectedBg="#262C2A"
-                    selectedColor="#F4F6F5"
-                    selectedBorder="transparent"
-                    idleBg="transparent"
-                    idleColor="#9CA3A0"
-                    selectedRadius="9px"
-                    idleRadius="999px"
-                    className="py-1 text-[10px]"
-                    onClick={() => {
-                      onHaptic();
-                      setGaugeMode(tab.id);
-                    }}
-                  >
-                    {tab.label}
-                  </ExpressiveSegmentButton>
-                );
-              })}
-            </div>
 
             {/* Semi-Circular 3-Zone Segmented Arc Gauge */}
             <div className="relative mt-2 flex flex-col items-center">
@@ -661,7 +752,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                 height="114"
                 viewBox="0 0 212 114"
                 role="img"
-                aria-label={`Burnout resilience gauge: ${gaugeData.score} out of 100, status ${gaugeData.status}`}
+                aria-label={`Recovery reserve gauge: ${gaugeData.score} out of 100, status ${gaugeData.status}`}
                 className="overflow-visible"
               >
                 {/* 3 Segmented Arc Zones: Balanced (180..236), Strained (242..298), High (304..360) */}
@@ -671,7 +762,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                   stroke="#63D4A3"
                   strokeWidth="9"
                   strokeLinecap="round"
-                  opacity={gaugeData.status === 'Balanced' ? 1 : 0.45}
+                  opacity={gaugeData.status === 'Balanced' ? 1 : 0.62}
                 />
                 <path
                   d={describeSemiArc(106, 98, 74, 242, 298)}
@@ -679,7 +770,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                   stroke="#E8C96D"
                   strokeWidth="9"
                   strokeLinecap="round"
-                  opacity={gaugeData.status === 'Strained' ? 1 : 0.45}
+                  opacity={gaugeData.status === 'Strained' ? 1 : 0.62}
                 />
                 <path
                   d={describeSemiArc(106, 98, 74, 304, 360)}
@@ -687,7 +778,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                   stroke="#E89B8C"
                   strokeWidth="9"
                   strokeLinecap="round"
-                  opacity={gaugeData.status === 'High' ? 1 : 0.45}
+                  opacity={gaugeData.status === 'High' ? 1 : 0.62}
                 />
 
                 {/* Top zone status label */}
@@ -720,12 +811,12 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                 <circle cx="106" cy="98" r="5" fill="#F4F6F5" />
                 <circle cx="106" cy="98" r="2.2" fill="#181C1B" />
 
-                {/* 0 - Balanced & 100 - Risk labels */}
-                <text x="16" y="112" fill="#9CA3A0" fontSize="8.5" className="font-mono">
-                  0 - Balanced
+                {/* 0 - Balanced & 100 - Higher Load labels */}
+                <text x="16" y="112" fill="#9CA3A0" fontSize="9.5" className="font-mono">
+                  0 · Balanced
                 </text>
-                <text x="196" y="112" textAnchor="end" fill="#9CA3A0" fontSize="8.5" className="font-mono">
-                  100 - Risk
+                <text x="196" y="112" textAnchor="end" fill="#9CA3A0" fontSize="9.5" className="font-mono">
+                  100 · Peak
                 </text>
               </svg>
 
@@ -744,19 +835,19 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
             {/* 3-Column Autonomic Metrics Strip */}
             <div className="mt-2.5 grid grid-cols-3 gap-1.5">
               <div className="rounded-[12px] border border-[#2B312F] bg-[#121514] py-1.5 text-center">
-                <p className="text-[9px] text-[#9CA3A0]">Avg Sleep</p>
+                <p className="text-[10px] text-[#9CA3A0]">Avg Sleep</p>
                 <p className="mt-0.5 font-mono text-[11px] font-bold text-[#F4F6F5] tabular-nums">
                   <MicroRollNumber value={gaugeData.sleep} />
                 </p>
               </div>
               <div className="rounded-[12px] border border-[#2B312F] bg-[#121514] py-1.5 text-center">
-                <p className="text-[9px] text-[#9CA3A0]">Resting HR</p>
+                <p className="text-[10px] text-[#9CA3A0]">Resting HR</p>
                 <p className="mt-0.5 font-mono text-[11px] font-bold text-[#F4F6F5] tabular-nums">
                   <MicroRollNumber value={gaugeData.rhr} />
                 </p>
               </div>
               <div className="rounded-[12px] border border-[#2B312F] bg-[#121514] py-1.5 text-center">
-                <p className="text-[9px] text-[#9CA3A0]">Low-Energy</p>
+                <p className="text-[10px] text-[#9CA3A0]">Low-Energy</p>
                 <p className="mt-0.5 font-mono text-[11px] font-bold text-[#F4F6F5] tabular-nums">
                   <MicroRollNumber value={gaugeData.lowDays} />
                 </p>
@@ -785,7 +876,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
           <div className="rounded-[22px] border border-[#2B312F] bg-[#181C1B] p-3.5">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <p className="text-[9.5px] font-semibold text-[#9CA3A0]">Mind-Body Pattern</p>
+                <p className="text-[10px] font-semibold text-[#9CA3A0]">Mind-Body Pattern</p>
                 <h3 className="text-[12px] font-bold text-[#F4F6F5]">
                   {mindBodyMetric === 'sleep' ? 'Sleep & Mood' : 'Steps & Mood'}
                 </h3>
@@ -830,8 +921,12 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                   </p>
                   <p className="mt-1 text-[10px] leading-snug text-[#9CA3A0]">
                     {mindBodyMetric === 'sleep'
-                      ? `7+ hrs sleep averaged ${summary.goodSleepMoodAvg}/5 mood vs ${summary.shortSleepMoodAvg}/5 after shorter nights.`
-                      : `7k+ step days averaged ${summary.highStepsMoodAvg}/5 mood vs ${summary.lowStepsMoodAvg}/5 on lighter days.`}
+                      ? summary.goodSleepMoodAvg !== null && summary.shortSleepMoodAvg !== null
+                        ? `7+ hrs sleep averaged ${summary.goodSleepMoodAvg}/5 mood vs ${summary.shortSleepMoodAvg}/5 after shorter nights.`
+                        : summary.sleepMoodCorrelationText
+                      : summary.highStepsMoodAvg !== null && summary.lowStepsMoodAvg !== null
+                      ? `7k+ step days averaged ${summary.highStepsMoodAvg}/5 mood vs ${summary.lowStepsMoodAvg}/5 on lighter days.`
+                      : 'Log moods across both higher-step (7k+) and lighter days to unlock this pattern.'}
                   </p>
                 </div>
               </div>
@@ -854,7 +949,7 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
               {[12, 44, 76].map((y, idx) => (
                 <g key={y}>
                   <line x1="22" y1={y} x2="218" y2={y} stroke="#242A27" strokeWidth="1" />
-                  <text x="18" y={y + 3} textAnchor="end" fill="#9CA3A0" fontSize="8.5" className="font-mono">
+                  <text x="18" y={y + 3} textAnchor="end" fill="#9CA3A0" fontSize="9.5" className="font-mono">
                     {mindBodyMetric === 'sleep'
                       ? idx === 0
                         ? '10h'
@@ -867,13 +962,13 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                       ? '7k'
                       : '3k'}
                   </text>
-                  <text x="224" y={y + 3} fill="#9CA3A0" fontSize="8.5" className="font-mono">
+                  <text x="224" y={y + 3} fill="#9CA3A0" fontSize="9.5" className="font-mono">
                     {idx === 0 ? '5' : idx === 1 ? '3' : '1'}
                   </text>
                 </g>
               ))}
 
-              {/* Background Sleep or Steps Vertical Bars */}
+              {/* Background Sleep or Steps Vertical Bars (>= 3:1 non-text contrast against #181C1B) */}
               {curvePoints.map((pt, i) => {
                 const x = 32 + (i / Math.max(1, curvePoints.length - 1)) * 176;
                 const barW = isDenseRange ? 3.8 : 14;
@@ -902,17 +997,17 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                       width={barW}
                       height={barH}
                       rx={isDenseRange ? 1.5 : 4}
-                      fill="#2B3431"
-                      stroke="#3A4642"
-                      strokeWidth={isDenseRange ? '0.4' : '0.7'}
+                      fill="#43514C"
+                      stroke="#60726C"
+                      strokeWidth={isDenseRange ? '0.6' : '0.8'}
                     />
                     {showAxisLabel && (
                       <text
                         x={x}
-                        y="93"
+                        y="94"
                         textAnchor="middle"
                         fill={pt.isToday ? '#63D4A3' : '#9CA3A0'}
-                        fontSize={isDenseRange ? '7.5' : '8.5'}
+                        fontSize={isDenseRange ? '8.5' : '9.5'}
                         fontWeight={pt.isToday ? '700' : '500'}
                       >
                         {axisLabel}
@@ -922,22 +1017,27 @@ export const TrendsAnalyticsTile: React.FC<TrendsAnalyticsTileProps> = ({
                 );
               })}
 
-              {/* Foreground Mint Mood Line Overlay */}
-              <polyline
-                fill="none"
-                stroke="#63D4A3"
-                strokeWidth={isDenseRange ? '1.8' : '2.2'}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                points={curvePoints
-                  .map((pt, i) => {
-                    const x = 32 + (i / Math.max(1, curvePoints.length - 1)) * 176;
-                    const y = 76 - ((Math.max(1, Math.min(5, pt.score)) - 1) / 4) * 64;
-                    return `${x.toFixed(1)},${y.toFixed(1)}`;
-                  })
-                  .join(' ')}
-              />
+              {/* Foreground Mint Mood Line Overlay (only scored days) */}
+              {scoredCurvePoints.length >= 2 && (
+                <polyline
+                  fill="none"
+                  stroke="#63D4A3"
+                  strokeWidth={isDenseRange ? '1.8' : '2.2'}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  points={curvePoints
+                    .map((pt, i) => {
+                      if (pt.score === null) return null;
+                      const x = 32 + (i / Math.max(1, curvePoints.length - 1)) * 176;
+                      const y = 76 - ((Math.max(1, Math.min(5, pt.score)) - 1) / 4) * 64;
+                      return `${x.toFixed(1)},${y.toFixed(1)}`;
+                    })
+                    .filter((seg): seg is string => Boolean(seg))
+                    .join(' ')}
+                />
+              )}
               {curvePoints.map((pt, i) => {
+                if (pt.score === null) return null;
                 const x = 32 + (i / Math.max(1, curvePoints.length - 1)) * 176;
                 const y = 76 - ((Math.max(1, Math.min(5, pt.score)) - 1) / 4) * 64;
                 return (

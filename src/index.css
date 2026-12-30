@@ -39,7 +39,7 @@
   touch-action: pan-y;
 }
 .wear-sheet-host .wear-scroll {
-  touch-action: none;
+  touch-action: pan-y;
 }
 .wear-scroll::-webkit-scrollbar,
 .no-scrollbar::-webkit-scrollbar {
@@ -84,28 +84,6 @@ textarea {
   100% {
     transform: scale(1.95);
     opacity: 0;
-  }
-}
-
-@keyframes tileEnterRight {
-  0% {
-    transform: translateX(26px) scale(0.91);
-    opacity: 0.35;
-  }
-  100% {
-    transform: translateX(0) scale(1);
-    opacity: 1;
-  }
-}
-
-@keyframes tileEnterLeft {
-  0% {
-    transform: translateX(-26px) scale(0.91);
-    opacity: 0.35;
-  }
-  100% {
-    transform: translateX(0) scale(1);
-    opacity: 1;
   }
 }
 
@@ -205,14 +183,6 @@ textarea {
   animation: radialTapRipple 180ms cubic-bezier(0.18, 0.9, 0.25, 1) forwards;
 }
 
-.animate-tile-right {
-  animation: tileEnterRight 220ms cubic-bezier(0.18, 0.9, 0.25, 1) both;
-}
-
-.animate-tile-left {
-  animation: tileEnterLeft 220ms cubic-bezier(0.18, 0.9, 0.25, 1) both;
-}
-
 .animate-radial-reveal {
   animation: radialSheetReveal 220ms cubic-bezier(0.18, 0.9, 0.25, 1) backwards;
 }
@@ -241,8 +211,6 @@ textarea {
   .animate-watch-halo,
   .animate-haptic-ring,
   .animate-tap-ripple,
-  .animate-tile-right,
-  .animate-tile-left,
   .animate-radial-reveal,
   .animate-bounce-top,
   .animate-bounce-bottom,
@@ -251,8 +219,21 @@ textarea {
   .animate-wave-bar {
     animation: none !important;
   }
-  .wear-press {
-    transition: none !important;
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .aod-clock-face {
+    -webkit-text-stroke: 0 !important;
+    color: CanvasText !important;
+  }
+  button,
+  [role="button"] {
+    border-color: ButtonBorder !important;
   }
 }
 

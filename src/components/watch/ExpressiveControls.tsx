@@ -36,9 +36,9 @@ const BUTTON_SIZES: Record<
   ExpressiveButtonSize,
   { minHeight: number; paddingX: number; fontSize: number; gap: number; pressRadius: string }
 > = {
-  xs: { minHeight: 28, paddingX: 11, fontSize: 10.5, gap: 5, pressRadius: '10px' },
-  sm: { minHeight: 34, paddingX: 14, fontSize: 11.5, gap: 6, pressRadius: '12px' },
-  md: { minHeight: 40, paddingX: 18, fontSize: 12.5, gap: 7, pressRadius: '14px' },
+  xs: { minHeight: 32, paddingX: 11, fontSize: 10.5, gap: 5, pressRadius: '10px' },
+  sm: { minHeight: 38, paddingX: 14, fontSize: 12, gap: 6, pressRadius: '12px' },
+  md: { minHeight: 44, paddingX: 18, fontSize: 12.5, gap: 7, pressRadius: '14px' },
   lg: { minHeight: 48, paddingX: 22, fontSize: 14, gap: 8, pressRadius: '16px' },
 };
 
@@ -376,12 +376,13 @@ export interface ExpressiveChipProps {
   style?: React.CSSProperties;
   ariaLabel?: string;
   title?: string;
+  disabled?: boolean;
 }
 
 const CHIP_SIZES: Record<'xs' | 'sm' | 'md', { height: number; px: number; text: number; gap: number }> = {
-  xs: { height: 24, px: 9, text: 9.5, gap: 4 },
-  sm: { height: 28, px: 11, text: 10.5, gap: 5 },
-  md: { height: 34, px: 14, text: 12, gap: 6 },
+  xs: { height: 28, px: 10, text: 10, gap: 4 },
+  sm: { height: 32, px: 12, text: 11, gap: 5 },
+  md: { height: 38, px: 14, text: 12, gap: 6 },
 };
 
 /**
@@ -405,6 +406,7 @@ export const ExpressiveChip: React.FC<ExpressiveChipProps> = ({
   style,
   ariaLabel,
   title,
+  disabled = false,
 }) => {
   const prefersReducedMotion = useReducedMotion();
   const dims = CHIP_SIZES[size];
@@ -422,13 +424,14 @@ export const ExpressiveChip: React.FC<ExpressiveChipProps> = ({
   return (
     <motion.button
       type="button"
+      disabled={disabled}
       onClick={onClick}
       aria-pressed={selected}
       aria-label={ariaLabel}
       title={title}
-      whileHover={prefersReducedMotion ? undefined : { scale: 1.03 }}
+      whileHover={disabled || prefersReducedMotion ? undefined : { scale: 1.03 }}
       whileTap={
-        prefersReducedMotion
+        disabled || prefersReducedMotion
           ? undefined
           : {
               scale: 0.92,
@@ -450,7 +453,7 @@ export const ExpressiveChip: React.FC<ExpressiveChipProps> = ({
         gap: dims.gap,
         ...style,
       }}
-      className={`inline-flex shrink-0 items-center justify-center border font-semibold leading-none whitespace-nowrap select-none hover:brightness-[1.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/60 ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center border font-semibold leading-none whitespace-nowrap select-none hover:brightness-[1.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/60 disabled:opacity-45 ${className}`}
     >
       {selected && showCheckOnSelect ? (
         <motion.span

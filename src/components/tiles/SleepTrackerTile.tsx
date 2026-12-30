@@ -128,39 +128,39 @@ export const SleepTrackerTile: React.FC<SleepTrackerTileProps> = React.memo(({
             aria-label={`Sleep stages: Deep ${adjDeepPct}%, REM ${adjRemPct}%, Light ${lightPct}%, Awake ${awakePct}%`}
           >
             <span
-              className="h-full rounded-l-full transition-all duration-300"
+              className="h-full rounded-l-full motion-safe:transition-[width] duration-300"
               style={{ width: `${adjDeepPct}%`, backgroundColor: deepColor }}
             />
             <span
-              className="h-full transition-all duration-300"
+              className="h-full motion-safe:transition-[width] duration-300"
               style={{ width: `${adjRemPct}%`, backgroundColor: remColor }}
             />
             <span
-              className="h-full transition-all duration-300"
+              className="h-full motion-safe:transition-[width] duration-300"
               style={{ width: `${lightPct}%`, backgroundColor: lightColor }}
             />
             <span
-              className="h-full rounded-r-full transition-all duration-300"
+              className="h-full rounded-r-full motion-safe:transition-[width] duration-300"
               style={{ width: `${awakePct}%`, backgroundColor: awakeColor }}
             />
           </div>
 
-          {/* Unboxed Inline Stage Legend */}
-          <div className="-mx-2 mt-2 flex items-center justify-center gap-2 font-mono text-[9px] text-[#9AA6BC] tabular-nums">
+          {/* Unboxed Inline Stage Legend (wraps cleanly at enlarged font scale) */}
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 font-mono text-[10px] text-[#A2AEC4] tabular-nums">
             <span className="inline-flex items-center gap-1">
-              <span className="h-[5px] w-[5px] rounded-full" style={{ backgroundColor: deepColor }} />
+              <span aria-hidden="true" className="h-[5px] w-[5px] rounded-full" style={{ backgroundColor: deepColor }} />
               {`Deep ${adjDeepPct}%`}
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-[5px] w-[5px] rounded-full" style={{ backgroundColor: remColor }} />
+              <span aria-hidden="true" className="h-[5px] w-[5px] rounded-full" style={{ backgroundColor: remColor }} />
               {`REM ${adjRemPct}%`}
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-[5px] w-[5px] rounded-full" style={{ backgroundColor: lightColor }} />
+              <span aria-hidden="true" className="h-[5px] w-[5px] rounded-full" style={{ backgroundColor: lightColor }} />
               {`Light ${lightPct}%`}
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-[5px] w-[5px] rounded-full" style={{ backgroundColor: awakeColor }} />
+              <span aria-hidden="true" className="h-[5px] w-[5px] rounded-full" style={{ backgroundColor: awakeColor }} />
               {`Awake ${awakePct}%`}
             </span>
           </div>
@@ -170,11 +170,11 @@ export const SleepTrackerTile: React.FC<SleepTrackerTileProps> = React.memo(({
       {/* Bottom Material 3 Expressive Tonal Quick-Adjust Pills Nestled in the 6 O'Clock Horseshoe Opening */}
       <div className="relative z-10 flex items-center justify-center gap-2">
         <ExpressiveButton
-          size="sm"
+          size="md"
           surfaceColor="#141D31"
           accentColor="#A8C7FA"
-          borderColor="transparent"
-          leadingIcon={<Minus className="h-3 w-3 stroke-[2.4]" />}
+          borderColor="rgba(168,199,250,0.3)"
+          leadingIcon={<Minus className="h-3.5 w-3.5 stroke-[2.4]" />}
           onClick={() => {
             onHaptic(accent);
             onUpdateSleep(clampedHours - 0.25);
@@ -185,11 +185,11 @@ export const SleepTrackerTile: React.FC<SleepTrackerTileProps> = React.memo(({
           15m
         </ExpressiveButton>
         <ExpressiveButton
-          size="sm"
+          size="md"
           surfaceColor="#141D31"
           accentColor="#A8C7FA"
-          borderColor="transparent"
-          leadingIcon={<Plus className="h-3 w-3 stroke-[2.4]" />}
+          borderColor="rgba(168,199,250,0.3)"
+          leadingIcon={<Plus className="h-3.5 w-3.5 stroke-[2.4]" />}
           onClick={() => {
             onHaptic(accent);
             onUpdateSleep(clampedHours + 0.25);

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Component, lazy, ReactNode, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { MotionConfig, useMotionValue } from 'motion/react';
 import { ChevronLeft, ChevronRight, Eye, EyeOff, SlidersHorizontal, Sun } from 'lucide-react';
 import { SOMATIC_PROTOCOLS } from './data/seedData';
@@ -12,10 +12,12 @@ import {
   setAnchorVoicePreset,
   stopSanctuaryAudio,
   stopSpeech,
+  triggerDeviceHaptics,
 } from './utils/audioHaptics';
 import { WatchChassis, WatchStageTransition } from './components/watch/WatchChassis';
 import { formatClock } from './components/watch/WearPrimitives';
 import {
+  GentleStressNudgeBanner,
   NotificationsDrawer,
   QuickSettingsShade,
   StressAlertOverlay,
@@ -24,7 +26,7 @@ import { WatchFaceTile } from './components/tiles/WatchFaceTile';
 import { RulerGridTile } from './components/tiles/RulerGridTile';
 import { SomaticResetsTile, SomaticSubView } from './components/tiles/SomaticResetsTile';
 import { MoodLogTile } from './components/tiles/MoodLogTile';
-import { TrendsAnalyticsTile } from './components/tiles/TrendsAnalyticsTile';
+import { GaugePreviewMode, TrendsAnalyticsTile } from './components/tiles/TrendsAnalyticsTile';
 import { VoicePanicAnchorTile } from './components/tiles/VoicePanicAnchorTile';
 import { StepCounterTile } from './components/tiles/StepCounterTile';
 import { SleepTrackerTile } from './components/tiles/SleepTrackerTile';
@@ -37,11 +39,67 @@ const TherapistSummaryModal = lazy(() =>
   }))
 );
 
+interface TileErrorBoundaryProps {
+  resetKey: string | number;
+  onBackHome?: () => void;
+  children: ReactNode;
+}
+
+class TileErrorBoundary extends Component<TileErrorBoundaryProps, { hasError: boolean }> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  componentDidUpdate(prevProps: TileErrorBoundaryProps) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[#121514] px-8 text-center">
+          <p className="text-[12px] font-bold text-[#F4F6F5]">Screen unavailable</p>
+          <p className="text-[10px] text-[#9CA3A0]">Check connection or retry loading this watch tile.</p>
+          <div className="mt-1 flex items-center gap-2">
+            <ExpressiveButton
+              variant="filled"
+              size="xs"
+              onClick={() => this.setState({ hasError: false })}
+            >
+              Retry
+            </ExpressiveButton>
+            {this.props.onBackHome && (
+              <ExpressiveButton variant="outlined" size="xs" onClick={this.props.onBackHome}>
+                Home
+              </ExpressiveButton>
+            )}
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 const IDLE_CROWN = { seq: 0, delta: 0 } as const;
 const EMPTY_TAGS: string[] = [];
 const NOOP_SCROLL_REPORT = () => {};
 const NON_SCROLLABLE_TILES = new Set<TileId>([0, 1, 5, 6, 7]);
 const DESKTOP_STUDIO_BREAKPOINT = 920;
+
+function isTextEntryElement(el: Element | null): boolean {
+  if (!el) return false;
+  if (el.tagName === 'TEXTAREA') return true;
+  if (el.tagName === 'INPUT') {
+    const type = ((el as HTMLInputElement).type || 'text').toLowerCase();
+    return ['text', 'search', 'email', 'url', 'tel', 'number', 'password'].includes(type);
+  }
+  return false;
+}
 
 function readViewportSize(): { w: number; h: number } {
   if (typeof window === 'undefined') return { w: 1280, h: 820 };
@@ -56,6 +114,9 @@ export default function App() {
   const {
     state,
     activeStressAlert,
+    softStressNudge,
+    dismissSoftStressNudge,
+    importVaultJSON,
     logMood,
     toggleTagOnMood,
     deleteMood,
@@ -82,6 +143,7 @@ export default function App() {
   const [activeTile, setActiveTile] = useState<TileId>(0);
   const [now, setNow] = useState<Date>(() => new Date());
   const [trendsRange, setTrendsRange] = useState<7 | 30>(7);
+  const [trendsGaugeMode, setTrendsGaugeMode] = useState<GaugePreviewMode>('live');
 
   // Overlays & Studio UI
   const [quickSettingsOpen, setQuickSettingsOpen] = useState(false);
@@ -124,32 +186,45 @@ export default function App() {
   const scrollHideTimerRef = useRef<number | null>(null);
   const exportFlashTimerRef = useRef<number | null>(null);
 
-  // Track visualViewport + window size (rAF-throttled) so the watch scales cleanly across mobile toolbars, keyboards, and compact iframes
+  // Track visualViewport + window size while locking scale height against mobile virtual keyboard shrink during watch typing
   useEffect(() => {
     let rafId: number | null = null;
+    let blurTimer: number | null = null;
     const updateViewport = () => {
       if (rafId !== null) return;
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
         const next = readViewportSize();
-        setViewport((prev) => (prev.w === next.w && prev.h === next.h ? prev : next));
+        const typingActive = isTextEntryElement(document.activeElement);
+        setViewport((prev) => {
+          const nextH = typingActive ? Math.max(prev.h, next.h) : next.h;
+          return prev.w === next.w && prev.h === nextH ? prev : { w: next.w, h: nextH };
+        });
       });
+    };
+    const onFocusOut = () => {
+      if (blurTimer) window.clearTimeout(blurTimer);
+      blurTimer = window.setTimeout(updateViewport, 90);
     };
     window.addEventListener('resize', updateViewport, { passive: true });
     window.addEventListener('orientationchange', updateViewport, { passive: true });
+    document.addEventListener('focusout', onFocusOut);
     const vv = window.visualViewport;
     vv?.addEventListener('resize', updateViewport);
     return () => {
       window.removeEventListener('resize', updateViewport);
       window.removeEventListener('orientationchange', updateViewport);
+      document.removeEventListener('focusout', onFocusOut);
       vv?.removeEventListener('resize', updateViewport);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
+      if (blurTimer) window.clearTimeout(blurTimer);
     };
   }, []);
 
-  // Keep watch clock accurate every 15s without re-rendering when the displayed minute/date is unchanged
+  // Keep watch clock synced cleanly at minute rollovers and when tab regains visibility
   useEffect(() => {
-    const id = window.setInterval(() => {
+    let timerId: number | null = null;
+    const syncClock = () => {
       const next = new Date();
       setNow((prev) =>
         prev.getMinutes() === next.getMinutes() &&
@@ -158,8 +233,22 @@ export default function App() {
           ? prev
           : next
       );
-    }, 15000);
-    return () => window.clearInterval(id);
+      const msUntilNextMinute = (60 - next.getSeconds()) * 1000 - next.getMilliseconds() + 50;
+      timerId = window.setTimeout(syncClock, Math.max(250, msUntilNextMinute));
+    };
+    const msToNextMin = (60 - new Date().getSeconds()) * 1000 - new Date().getMilliseconds() + 50;
+    timerId = window.setTimeout(syncClock, Math.max(250, msToNextMin));
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        if (timerId !== null) window.clearTimeout(timerId);
+        syncClock();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, []);
 
   // Keep Anchor Voice tone preset synced with the voice engine
@@ -184,6 +273,7 @@ export default function App() {
     return () => {
       if (scrollHideTimerRef.current) window.clearTimeout(scrollHideTimerRef.current);
       if (exportFlashTimerRef.current) window.clearTimeout(exportFlashTimerRef.current);
+      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
       if (syncNoticeTimerRef.current) window.clearTimeout(syncNoticeTimerRef.current);
       if (spikeNoteTimerRef.current) window.clearTimeout(spikeNoteTimerRef.current);
     };
@@ -193,6 +283,7 @@ export default function App() {
     (color?: string) => {
       playTapTick(state.settings.audioEnabled);
       if (state.settings.hapticsEnabled) {
+        triggerDeviceHaptics(true, 10);
         setHapticColor(color || '#63D4A3');
         setHapticPulseSeq((n) => n + 1);
       }
@@ -218,6 +309,9 @@ export default function App() {
 
   const handleSelectTile = useCallback(
     (tile: TileId, radial = false, directionOverride?: 'left' | 'right') => {
+      if (state.settings.aodEnabled) {
+        updateSettings({ aodEnabled: false });
+      }
       if (tile !== 5 && panicActive) {
         stopSpeech();
         stopSanctuaryAudio();
@@ -246,7 +340,14 @@ export default function App() {
       setActiveTile(tile);
       triggerHaptic();
     },
-    [activeTile, panicActive, scrollProgress, triggerHaptic]
+    [
+      activeTile,
+      panicActive,
+      scrollProgress,
+      state.settings.aodEnabled,
+      triggerHaptic,
+      updateSettings,
+    ]
   );
 
   const launchVoicePanicAnchor = useCallback(() => {
@@ -451,9 +552,18 @@ export default function App() {
     }, 2600);
   }, [exportJSON, state.settings.audioEnabled]);
 
+  const radiosRef = useRef({
+    btConnected: state.settings.btConnected ?? true,
+    wifiEnabled: state.settings.wifiEnabled ?? true,
+  });
+  radiosRef.current = {
+    btConnected: state.settings.btConnected ?? true,
+    wifiEnabled: state.settings.wifiEnabled ?? true,
+  };
+
   const handleSyncWatch = useCallback(() => {
-    const btOn = state.settings.btConnected ?? true;
-    const wifiOn = state.settings.wifiEnabled ?? true;
+    const btOn = radiosRef.current.btConnected;
+    const wifiOn = radiosRef.current.wifiEnabled;
     if (!btOn && !wifiOn) {
       triggerHaptic('#E8C96D');
       setSyncNotice('Enable Bluetooth or Wi-Fi in Settings to sync.');
@@ -469,10 +579,15 @@ export default function App() {
     setIsSyncing(true);
     if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
     syncTimerRef.current = window.setTimeout(() => {
-      syncNow();
+      syncTimerRef.current = null;
       setIsSyncing(false);
+      if (!radiosRef.current.btConnected && !radiosRef.current.wifiEnabled) {
+        setSyncNotice('Enable Bluetooth or Wi-Fi in Settings to sync.');
+        return;
+      }
+      syncNow();
     }, 950);
-  }, [state.settings.btConnected, state.settings.wifiEnabled, syncNow, triggerHaptic]);
+  }, [syncNow, triggerHaptic]);
 
   const isDesktopLayout = viewport.w >= DESKTOP_STUDIO_BREAKPOINT;
   const isDesktopLayoutRef = useRef(isDesktopLayout);
@@ -696,6 +811,30 @@ export default function App() {
   const handleStartReset3m = useCallback(
     (protocolId: string) => launchProtocol(protocolId, 3),
     [launchProtocol]
+  );
+  const handleQuickRepeatMood = useCallback(() => {
+    const q = latestMood?.quadrant || 'green';
+    const emo = latestMood?.emotion || 'Calm';
+    const tags = latestMood?.tags || EMPTY_TAGS;
+    playConfirmChime(state.settings.audioEnabled);
+    const saved = logMood(q, emo, tags);
+    setRecentlyLoggedMood((prev) => ({
+      id: saved.id,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+  }, [latestMood, logMood, state.settings.audioEnabled]);
+  const handleQuickSigh = useCallback(() => {
+    dismissSoftStressNudge();
+    launchProtocol('phys-sigh', 1);
+  }, [dismissSoftStressNudge, launchProtocol]);
+  const handleChangeTrendsGaugeMode = useCallback(
+    (mode: GaugePreviewMode) => {
+      setTrendsGaugeMode(mode);
+      if (activeTile !== 4 && mode !== 'live') {
+        handleSelectTile(4, false);
+      }
+    },
+    [activeTile, handleSelectTile]
   );
   const handleOpenTherapistSheetFromWatch = useCallback(() => setTherapistModalOpen(true), []);
   const handleConsumeAutoStartPanic = useCallback(() => setAutoStartPanicSeq(0), []);
@@ -966,6 +1105,8 @@ export default function App() {
                     unreadCount={unreadNotificationCount}
                     isSyncing={isSyncing}
                     onJumpTile={handleSelectTile}
+                    onQuickRepeatMood={handleQuickRepeatMood}
+                    onQuickSigh={handleQuickSigh}
                     onLaunchPanic={launchVoicePanicAnchor}
                     onOpenNotifications={handleOpenNotificationsDirect}
                     onToggleCharging={handleToggleCharging}
@@ -974,124 +1115,145 @@ export default function App() {
                   />
                 )}
 
-                {activeTile === 1 && (
-                  <RulerGridTile
-                    timeText={timeText}
-                    preselectedTags={EMPTY_TAGS}
-                    onLogMood={handleRulerLogMood}
-                    onToggleTag={toggleTagOnMood}
-                    onLaunchPanic={launchVoicePanicAnchor}
-                    onLaunchProtocol={handleLaunchProtocolDefault}
-                    onOpenMoodLog={handleOpenMoodLog}
-                    onSubViewChange={setHasSubView}
-                    onHaptic={triggerHaptic}
-                    backSignal={backSignal}
-                  />
-                )}
+                <TileErrorBoundary
+                  resetKey={activeTile}
+                  onBackHome={() => handleSelectTile(0, true)}
+                >
+                  {activeTile === 1 && (
+                    <RulerGridTile
+                      timeText={timeText}
+                      biometrics={state.liveBiometrics}
+                      preselectedTags={EMPTY_TAGS}
+                      onLogMood={handleRulerLogMood}
+                      onToggleTag={toggleTagOnMood}
+                      onLaunchPanic={launchVoicePanicAnchor}
+                      onLaunchProtocol={handleLaunchProtocolDefault}
+                      onOpenMoodLog={handleOpenMoodLog}
+                      onSubViewChange={setHasSubView}
+                      onHaptic={triggerHaptic}
+                      backSignal={backSignal}
+                    />
+                  )}
 
-                {activeTile === 2 && (
-                  <SomaticResetsTile
-                    timeText={timeText}
-                    biometrics={state.liveBiometrics}
-                    latestMood={latestMood}
-                    scheduledRoutines={state.scheduledRoutines}
-                    durationMin={state.settings.defaultResetMinutes}
-                    audioEnabled={state.settings.audioEnabled}
-                    externalSubView={somaticExternalSubView}
-                    onConsumeExternalSubView={handleConsumeExternalSubView}
-                    onChangeDuration={handleChangeResetDuration}
-                    onToggleAudio={handleToggleAudio}
-                    onLaunchPanic={launchVoicePanicAnchor}
-                    onCompleteReset={handleCompleteReset}
-                    onSaveGratitude={handleSaveGratitude}
-                    onAddRoutine={addScheduledRoutine}
-                    onToggleRoutine={toggleScheduledRoutine}
-                    onSubViewChange={setHasSubView}
-                    crownDelta={tileCrownDelta}
-                    onScrollReport={tileScrollReport}
-                    onHaptic={triggerHaptic}
-                    backSignal={backSignal}
-                  />
-                )}
+                  {activeTile === 2 && (
+                    <SomaticResetsTile
+                      timeText={timeText}
+                      biometrics={state.liveBiometrics}
+                      latestMood={latestMood}
+                      scheduledRoutines={state.scheduledRoutines}
+                      durationMin={state.settings.defaultResetMinutes}
+                      audioEnabled={state.settings.audioEnabled}
+                      externalSubView={somaticExternalSubView}
+                      onConsumeExternalSubView={handleConsumeExternalSubView}
+                      onChangeDuration={handleChangeResetDuration}
+                      onToggleAudio={handleToggleAudio}
+                      onLaunchPanic={launchVoicePanicAnchor}
+                      onCompleteReset={handleCompleteReset}
+                      onSaveGratitude={handleSaveGratitude}
+                      onAddRoutine={addScheduledRoutine}
+                      onToggleRoutine={toggleScheduledRoutine}
+                      onSubViewChange={setHasSubView}
+                      crownDelta={tileCrownDelta}
+                      onScrollReport={tileScrollReport}
+                      onHaptic={triggerHaptic}
+                      backSignal={backSignal}
+                    />
+                  )}
 
-                {activeTile === 3 && (
-                  <MoodLogTile
-                    timeText={timeText}
-                    moods={state.moods}
-                    gratitudes={state.gratitudes}
-                    onToggleTag={toggleTagOnMood}
-                    onDeleteMood={deleteMood}
-                    onDeleteGratitude={deleteGratitude}
-                    onJumpToEmotions={handleJumpToEmotions}
-                    onSyncNow={handleSyncWatch}
-                    isSyncing={isSyncing}
-                    syncNotice={syncNotice}
-                    onSubViewChange={setHasSubView}
-                    crownDelta={tileCrownDelta}
-                    onScrollReport={tileScrollReport}
-                    onHaptic={triggerHaptic}
-                    backSignal={backSignal}
-                    recentlyLoggedMood={recentlyLoggedMood}
-                    onConsumeRecentlyLogged={handleConsumeRecentlyLogged}
-                  />
-                )}
+                  {activeTile === 3 && (
+                    <MoodLogTile
+                      timeText={timeText}
+                      moods={state.moods}
+                      gratitudes={state.gratitudes}
+                      onToggleTag={toggleTagOnMood}
+                      onDeleteMood={deleteMood}
+                      onDeleteGratitude={deleteGratitude}
+                      onJumpToEmotions={handleJumpToEmotions}
+                      onSyncNow={handleSyncWatch}
+                      isSyncing={isSyncing}
+                      syncNotice={syncNotice}
+                      onSubViewChange={setHasSubView}
+                      crownDelta={tileCrownDelta}
+                      onScrollReport={tileScrollReport}
+                      onHaptic={triggerHaptic}
+                      backSignal={backSignal}
+                      recentlyLoggedMood={recentlyLoggedMood}
+                      onConsumeRecentlyLogged={handleConsumeRecentlyLogged}
+                    />
+                  )}
 
-                {activeTile === 4 && (
-                  <TrendsAnalyticsTile
-                    timeText={timeText}
-                    state={state}
-                    rangeDays={trendsRange}
-                    onChangeRange={setTrendsRange}
-                    onStartReset={handleStartReset3m}
-                    onOpenFullTherapistSheet={handleOpenTherapistSheetFromWatch}
-                    isSyncing={isSyncing}
-                    onSubViewChange={setHasSubView}
-                    crownDelta={tileCrownDelta}
-                    onScrollReport={tileScrollReport}
-                    onHaptic={triggerHaptic}
-                    backSignal={backSignal}
-                  />
-                )}
+                  {activeTile === 4 && (
+                    <TrendsAnalyticsTile
+                      timeText={timeText}
+                      state={state}
+                      rangeDays={trendsRange}
+                      previewMode={trendsGaugeMode}
+                      onChangeRange={setTrendsRange}
+                      onStartReset={handleStartReset3m}
+                      onOpenFullTherapistSheet={handleOpenTherapistSheetFromWatch}
+                      isSyncing={isSyncing}
+                      onSubViewChange={setHasSubView}
+                      crownDelta={tileCrownDelta}
+                      onScrollReport={tileScrollReport}
+                      onHaptic={triggerHaptic}
+                      backSignal={backSignal}
+                    />
+                  )}
 
-                {activeTile === 5 && (
-                  <VoicePanicAnchorTile
-                    timeText={timeText}
-                    biometrics={state.liveBiometrics}
-                    audioEnabled={state.settings.audioEnabled}
-                    autoStartSeq={autoStartPanicSeq}
-                    onConsumeAutoStart={handleConsumeAutoStartPanic}
-                    onToggleAudio={handleToggleAudio}
-                    onCompleteReset={handleCompleteReset}
-                    onPanicStateChange={setPanicActive}
-                    onSubViewChange={setHasSubView}
-                    onHaptic={triggerHaptic}
-                    backSignal={backSignal}
-                  />
-                )}
+                  {activeTile === 5 && (
+                    <VoicePanicAnchorTile
+                      timeText={timeText}
+                      biometrics={state.liveBiometrics}
+                      audioEnabled={state.settings.audioEnabled}
+                      autoStartSeq={autoStartPanicSeq}
+                      onConsumeAutoStart={handleConsumeAutoStartPanic}
+                      onToggleAudio={handleToggleAudio}
+                      onCompleteReset={handleCompleteReset}
+                      onPanicStateChange={setPanicActive}
+                      onSubViewChange={setHasSubView}
+                      onHaptic={triggerHaptic}
+                      backSignal={backSignal}
+                    />
+                  )}
 
-                {activeTile === 6 && (
-                  <StepCounterTile
-                    timeText={timeText}
-                    steps={todaySteps}
-                    goal={10000}
-                    dailyBiometrics={state.dailyBiometrics}
-                    onAddSteps={handleAddSteps}
-                    onHaptic={triggerHaptic}
-                  />
-                )}
+                  {activeTile === 6 && (
+                    <StepCounterTile
+                      timeText={timeText}
+                      steps={todaySteps}
+                      goal={10000}
+                      dailyBiometrics={state.dailyBiometrics}
+                      onAddSteps={handleAddSteps}
+                      onHaptic={triggerHaptic}
+                    />
+                  )}
 
-                {activeTile === 7 && (
-                  <SleepTrackerTile
-                    timeText={timeText}
-                    sleepHours={state.liveBiometrics.sleepHours}
-                    deepPct={todayBio?.sleepDeepPct ?? 21}
-                    remPct={todayBio?.sleepRemPct ?? 24}
-                    goalHours={8}
-                    onUpdateSleep={updateTodaySleep}
-                    onHaptic={triggerHaptic}
-                  />
-                )}
+                  {activeTile === 7 && (
+                    <SleepTrackerTile
+                      timeText={timeText}
+                      sleepHours={state.liveBiometrics.sleepHours}
+                      deepPct={todayBio?.sleepDeepPct ?? 21}
+                      remPct={todayBio?.sleepRemPct ?? 24}
+                      goalHours={8}
+                      onUpdateSleep={updateTodaySleep}
+                      onHaptic={triggerHaptic}
+                    />
+                  )}
+                </TileErrorBoundary>
               </div>
+
+              {softStressNudge &&
+                !activeStressAlert &&
+                !panicActive &&
+                !state.settings.aodEnabled &&
+                verticalOverlay === 'none' &&
+                !hasSubView && (
+                  <GentleStressNudgeBanner
+                    key={softStressNudge.seq}
+                    reason={softStressNudge.reason}
+                    onStartQuickSigh={handleQuickSigh}
+                    onDismiss={dismissSoftStressNudge}
+                  />
+                )}
 
               {activeStressAlert && (
                 <StressAlertOverlay
@@ -1141,6 +1303,8 @@ export default function App() {
               todaySteps={todaySteps}
               settings={state.settings}
               exportFlashSeq={exportFlashSeq}
+              trendsGaugeMode={trendsGaugeMode}
+              onChangeTrendsGaugeMode={handleChangeTrendsGaugeMode}
               onUpdateBiometrics={updateBiometrics}
               onUpdateTodaySteps={updateTodaySteps}
               onTriggerStressSpike={handleTriggerStressSpike}
@@ -1153,6 +1317,7 @@ export default function App() {
               onExportJSON={exportJSON}
               onExportCSV={exportCSV}
               onExportMarkdown={handleExportMarkdownCurrentRange}
+              onImportVaultJSON={importVaultJSON}
               onResetDemoData={resetDemoData}
             />
           </div>
@@ -1180,6 +1345,8 @@ export default function App() {
               todaySteps={todaySteps}
               settings={state.settings}
               exportFlashSeq={exportFlashSeq}
+              trendsGaugeMode={trendsGaugeMode}
+              onChangeTrendsGaugeMode={handleChangeTrendsGaugeMode}
               onUpdateBiometrics={updateBiometrics}
               onUpdateTodaySteps={updateTodaySteps}
               onTriggerStressSpike={handleTriggerStressSpike}
@@ -1192,6 +1359,7 @@ export default function App() {
               onExportJSON={exportJSON}
               onExportCSV={exportCSV}
               onExportMarkdown={handleExportMarkdownCurrentRange}
+              onImportVaultJSON={importVaultJSON}
               onResetDemoData={resetDemoData}
             />
           </div>
@@ -1200,18 +1368,23 @@ export default function App() {
 
       {/* One-Page Therapist Summary & Print Modal (code-split and mounted lazily when open) */}
       {therapistModalOpen && (
-        <Suspense fallback={null}>
-          <TherapistSummaryModal
-            open={therapistModalOpen}
-            onClose={() => setTherapistModalOpen(false)}
-            state={state}
-            rangeDays={trendsRange}
-            onChangeRange={setTrendsRange}
-            onExportJSON={exportJSON}
-            onExportCSV={exportCSV}
-            onExportMarkdown={exportMarkdown}
-          />
-        </Suspense>
+        <TileErrorBoundary
+          resetKey={String(therapistModalOpen)}
+          onBackHome={() => setTherapistModalOpen(false)}
+        >
+          <Suspense fallback={null}>
+            <TherapistSummaryModal
+              open={therapistModalOpen}
+              onClose={() => setTherapistModalOpen(false)}
+              state={state}
+              rangeDays={trendsRange}
+              onChangeRange={setTrendsRange}
+              onExportJSON={exportJSON}
+              onExportCSV={exportCSV}
+              onExportMarkdown={exportMarkdown}
+            />
+          </Suspense>
+        </TileErrorBoundary>
       )}
     </div>
     </MotionConfig>

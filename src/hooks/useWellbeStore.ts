@@ -361,39 +361,54 @@ function sanitizeNotifications(raw: unknown): StressAlertItem[] | null {
   return raw.length > 0 && clean.length === 0 ? null : clean;
 }
 
+export const SYNC_CHANNEL_NAME = 'wellbe_sync_v1';
+
+export interface SoftStressNudge {
+  hr: number;
+  cedaLevel: LiveBiometrics['cedaLevel'];
+  reason: string;
+  seq: number;
+}
+
+function parseVaultState(parsed: unknown, fallbackBase?: WellbeState): WellbeState | null {
+  if (!isRecord(parsed)) return null;
+  const base = fallbackBase ?? createSeedState();
+  const moods = sanitizeMoods(parsed.moods);
+  if (moods === null) return null;
+
+  const mergedLive = sanitizeLiveBiometrics(parsed.liveBiometrics, base.liveBiometrics);
+  const cleanDaily = sanitizeDailyBiometrics(parsed.dailyBiometrics) ?? base.dailyBiometrics;
+  const cleanNotifications = sanitizeNotifications(parsed.notifications);
+  const hasCurrentSchema =
+    typeof parsed.schemaVersion === 'number' && parsed.schemaVersion >= 2;
+  const isLegacySingleNotif =
+    !hasCurrentSchema &&
+    cleanNotifications !== null &&
+    cleanNotifications.length === 1 &&
+    cleanNotifications[0]?.id === 'notif-1';
+
+  return {
+    schemaVersion: 2,
+    moods,
+    gratitudes: sanitizeGratitudes(parsed.gratitudes) ?? base.gratitudes,
+    resets: sanitizeResets(parsed.resets) ?? base.resets,
+    scheduledRoutines:
+      sanitizeScheduledRoutines(parsed.scheduledRoutines) ?? base.scheduledRoutines,
+    dailyBiometrics: rollDailyBiometricsToToday(cleanDaily, mergedLive),
+    liveBiometrics: mergedLive,
+    settings: sanitizeSettings(parsed.settings, base.settings),
+    notifications:
+      cleanNotifications !== null && !isLegacySingleNotif ? cleanNotifications : base.notifications,
+  };
+}
+
 function loadInitialState(): WellbeState {
   if (typeof window === 'undefined') return createSeedState();
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return createSeedState();
     const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed)) return createSeedState();
-    const seed = createSeedState();
-    const moods = sanitizeMoods(parsed.moods);
-    if (moods === null) return seed;
-
-    const mergedLive = sanitizeLiveBiometrics(parsed.liveBiometrics, seed.liveBiometrics);
-    const cleanDaily = sanitizeDailyBiometrics(parsed.dailyBiometrics) ?? seed.dailyBiometrics;
-    const cleanNotifications = sanitizeNotifications(parsed.notifications);
-    const isLegacySingleNotif =
-      cleanNotifications !== null &&
-      cleanNotifications.length === 1 &&
-      cleanNotifications[0]?.id === 'notif-1';
-
-    return {
-      moods,
-      gratitudes: sanitizeGratitudes(parsed.gratitudes) ?? seed.gratitudes,
-      resets: sanitizeResets(parsed.resets) ?? seed.resets,
-      scheduledRoutines:
-        sanitizeScheduledRoutines(parsed.scheduledRoutines) ?? seed.scheduledRoutines,
-      dailyBiometrics: rollDailyBiometricsToToday(cleanDaily, mergedLive),
-      liveBiometrics: mergedLive,
-      settings: sanitizeSettings(parsed.settings, seed.settings),
-      notifications:
-        cleanNotifications !== null && !isLegacySingleNotif
-          ? cleanNotifications
-          : seed.notifications,
-    };
+    return parseVaultState(parsed) ?? createSeedState();
   } catch {
     return createSeedState();
   }
@@ -422,28 +437,97 @@ function triggerFileDownload(filename: string, content: string, mimeType: string
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 export function useWellbeStore() {
   const [state, setState] = useState<WellbeState>(() => loadInitialState());
   const [activeStressAlert, setActiveStressAlert] = useState<StressAlertItem | null>(null);
+  const [softStressNudge, setSoftStressNudge] = useState<SoftStressNudge | null>(null);
   const stateRef = useRef<WellbeState>(state);
   stateRef.current = state;
   const activeStressAlertRef = useRef<StressAlertItem | null>(activeStressAlert);
   activeStressAlertRef.current = activeStressAlert;
+  const tabIdRef = useRef(`tab-${Math.random().toString(36).slice(2, 10)}`);
+  const isRemoteSyncRef = useRef(false);
+  const broadcastRef = useRef<BroadcastChannel | null>(null);
 
-  // Debounced localStorage persistence to prevent synchronous JSON serialization jank during slider drags
+  // Offline multi-tab companion handoff via BroadcastChannel + localStorage storage event fallback
   useEffect(() => {
-    const saveNow = () => {
+    if (typeof window === 'undefined') return;
+    let channel: BroadcastChannel | null = null;
+    try {
+      if ('BroadcastChannel' in window) {
+        channel = new BroadcastChannel(SYNC_CHANNEL_NAME);
+        broadcastRef.current = channel;
+        channel.onmessage = (event: MessageEvent) => {
+          const msg = event.data as { sourceId?: string; state?: unknown } | null;
+          if (!msg || msg.sourceId === tabIdRef.current) return;
+          const next = parseVaultState(msg.state, stateRef.current);
+          if (next) {
+            isRemoteSyncRef.current = true;
+            setState(next);
+          }
+        };
+      }
+    } catch {
+      // Restricted sandboxed iframe fallback
+    }
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY || !e.newValue) return;
+      try {
+        const parsed: unknown = JSON.parse(e.newValue);
+        const next = parseVaultState(parsed, stateRef.current);
+        if (next) {
+          isRemoteSyncRef.current = true;
+          setState(next);
+        }
+      } catch {
+        // ignore invalid remote payload
+      }
+    };
+    window.addEventListener('storage', onStorage);
+
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      broadcastRef.current = null;
+      if (channel) {
+        try {
+          channel.close();
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, []);
+
+  // Debounced localStorage persistence + offline BroadcastChannel handoff
+  useEffect(() => {
+    if (isRemoteSyncRef.current) {
+      isRemoteSyncRef.current = false;
+      return;
+    }
+
+    const saveAndBroadcast = () => {
       try {
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stateRef.current));
       } catch {
         // Storage quota fallback
       }
+      if (broadcastRef.current) {
+        try {
+          broadcastRef.current.postMessage({
+            sourceId: tabIdRef.current,
+            state: stateRef.current,
+          });
+        } catch {
+          // ignore postMessage failures
+        }
+      }
     };
 
-    const timer = window.setTimeout(saveNow, 250);
+    const timer = window.setTimeout(saveAndBroadcast, 250);
     return () => window.clearTimeout(timer);
   }, [state]);
 
@@ -563,17 +647,23 @@ export function useWellbeStore() {
             : nextHr < 78
             ? 'calm'
             : prev.liveBiometrics.cedaLevel;
+        const nextLive: LiveBiometrics = {
+          ...prev.liveBiometrics,
+          hr: nextHr,
+          hrv: nextHrv,
+          cedaLevel: nextCeda,
+          readiness: calcReadiness(nextHr, nextHrv, prev.liveBiometrics.sleepHours, nextCeda),
+          hrHistory: [...prev.liveBiometrics.hrHistory.slice(-11), nextHr],
+        };
+        const rolledDaily = rollDailyBiometricsToToday(prev.dailyBiometrics, nextLive);
+        const nextDaily = rolledDaily.map((d, i, arr) =>
+          i === arr.length - 1 ? { ...d, avgHr: nextHr, avgHrv: nextHrv } : d
+        );
         return {
           ...prev,
           resets: [session, ...prev.resets],
-          liveBiometrics: {
-            ...prev.liveBiometrics,
-            hr: nextHr,
-            hrv: nextHrv,
-            cedaLevel: nextCeda,
-            readiness: calcReadiness(nextHr, nextHrv, prev.liveBiometrics.sleepHours, nextCeda),
-            hrHistory: [...prev.liveBiometrics.hrHistory.slice(-11), nextHr],
-          },
+          dailyBiometrics: nextDaily,
+          liveBiometrics: nextLive,
         };
       });
       return session;
@@ -622,6 +712,15 @@ export function useWellbeStore() {
         !current.settings.dndStressAlerts &&
         ((patch.cedaLevel === 'elevated' && current.liveBiometrics.cedaLevel !== 'elevated') ||
           (patch.hr !== undefined && patch.hr >= 104 && current.liveBiometrics.hr < 104));
+
+      const shouldSoftNudge =
+        !shouldAlert &&
+        !current.settings.dndStressAlerts &&
+        ((patch.cedaLevel === 'moderate' && current.liveBiometrics.cedaLevel === 'calm') ||
+          (patch.hr !== undefined &&
+            patch.hr >= 92 &&
+            patch.hr < 104 &&
+            current.liveBiometrics.hr < 92));
 
       const alert: StressAlertItem | null = shouldAlert
         ? {
@@ -688,7 +787,20 @@ export function useWellbeStore() {
       });
 
       if (alert) {
+        setSoftStressNudge(null);
         setActiveStressAlert(alert);
+      } else if (shouldSoftNudge) {
+        setSoftStressNudge((prev) => ({
+          hr: nextHr,
+          cedaLevel: nextCeda,
+          reason:
+            patch.cedaLevel === 'moderate'
+              ? `cEDA ${nextCeda} · 1m exhale?`
+              : `HR ${nextHr} bpm · 1m exhale?`,
+          seq: (prev?.seq ?? 0) + 1,
+        }));
+      } else if (nextHr < 86 && nextCeda === 'calm') {
+        setSoftStressNudge(null);
       }
     },
     []
@@ -714,19 +826,24 @@ export function useWellbeStore() {
       dismissed: false,
     };
 
-    setState((prev) => ({
-      ...prev,
-      liveBiometrics: {
+    setState((prev) => {
+      const nextLive: LiveBiometrics = {
         ...prev.liveBiometrics,
         hr: spikeHr,
         hrv: spikeHrv,
         cedaLevel: 'elevated',
         readiness: calcReadiness(spikeHr, spikeHrv, prev.liveBiometrics.sleepHours, 'elevated'),
         hrHistory: [...prev.liveBiometrics.hrHistory.slice(-11), spikeHr],
-      },
-      notifications: [alert, ...prev.notifications].slice(0, 10),
-    }));
+      };
+      return {
+        ...prev,
+        dailyBiometrics: rollDailyBiometricsToToday(prev.dailyBiometrics, nextLive),
+        liveBiometrics: nextLive,
+        notifications: [alert, ...prev.notifications].slice(0, 10),
+      };
+    });
 
+    setSoftStressNudge(null);
     if (!dndPaused) {
       setActiveStressAlert(alert);
     }
@@ -764,11 +881,8 @@ export function useWellbeStore() {
 
   const syncNow = useCallback(() => {
     setState((prev) => {
-      const slightHr = Math.max(54, Math.min(138, prev.liveBiometrics.hr + (Math.random() > 0.5 ? 1 : -1)));
       const nextLive = {
         ...prev.liveBiometrics,
-        hr: slightHr,
-        hrHistory: [...prev.liveBiometrics.hrHistory.slice(-11), slightHr],
         lastSyncedAt: new Date().toISOString(),
       };
       return {
@@ -831,6 +945,7 @@ export function useWellbeStore() {
     const fresh = createSeedState();
     setState(fresh);
     setActiveStressAlert(null);
+    setSoftStressNudge(null);
   }, []);
 
   // Export helpers (read from stateRef so callbacks remain referentially stable)
@@ -943,9 +1058,39 @@ export function useWellbeStore() {
     );
   }, []);
 
+  const dismissSoftStressNudge = useCallback(() => {
+    setSoftStressNudge(null);
+  }, []);
+
+  const importVaultJSON = useCallback((rawText: string): { ok: boolean; message: string } => {
+    try {
+      const parsed: unknown = JSON.parse(rawText);
+      if (!isRecord(parsed)) {
+        return { ok: false, message: 'Invalid backup file: expected a JSON object.' };
+      }
+      const candidate = isRecord(parsed.state) ? parsed.state : parsed;
+      const merged = parseVaultState(candidate, stateRef.current);
+      if (!merged) {
+        return { ok: false, message: 'Could not find valid mood logs in that JSON file.' };
+      }
+      setState(merged);
+      setActiveStressAlert(null);
+      setSoftStressNudge(null);
+      return {
+        ok: true,
+        message: `Imported ${merged.moods.length} moods · ${merged.resets.length} resets · ${merged.gratitudes.length} gratitudes.`,
+      };
+    } catch {
+      return { ok: false, message: 'Could not parse JSON backup file.' };
+    }
+  }, []);
+
   return {
     state,
     activeStressAlert,
+    softStressNudge,
+    dismissSoftStressNudge,
+    importVaultJSON,
     logMood,
     toggleTagOnMood,
     deleteMood,

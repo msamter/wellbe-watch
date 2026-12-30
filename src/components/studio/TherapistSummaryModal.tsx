@@ -46,7 +46,19 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
     month: 'long',
     day: 'numeric',
   });
-  const recentGratitudes = state.gratitudes.slice(0, 4);
+  const now = new Date();
+  const cutoffMs = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() - (rangeDays - 1),
+    0,
+    0,
+    0,
+    0
+  ).getTime();
+  const recentGratitudes = state.gratitudes
+    .filter((g) => new Date(g.timestamp).getTime() >= cutoffMs)
+    .slice(0, 4);
 
   return (
     <div
@@ -128,7 +140,7 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
             <ExpressiveIconButton
               tone="light"
               variant="outlined"
-              size={32}
+              size={38}
               ariaLabel="Close summary modal"
               onClick={onClose}
             >
@@ -246,7 +258,9 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
               <div className="mt-4 border-t border-slate-100 pt-3">
                 <p className="text-xs font-semibold text-slate-700">Most Frequent Emotions</p>
                 <p className="mt-1 text-xs text-slate-600 tabular-nums">
-                  {summary.topEmotions.map((e) => `${e.emotion} (${e.count})`).join(' · ')}
+                  {summary.topEmotions.length > 0
+                    ? summary.topEmotions.map((e) => `${e.emotion} (${e.count})`).join(' · ')
+                    : 'No emotions logged in this period'}
                 </p>
               </div>
             </div>
@@ -293,22 +307,30 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
                 <h2 className="text-sm font-bold text-slate-900">Gratitude Themes &amp; Anchors</h2>
                 <p className="mt-1 text-xs text-slate-600">
                   Top themes:{' '}
-                  {summary.topGratitudeTags.map((g) => `${g.tag} (${g.count})`).join(' · ') || 'Quiet Moment'}
+                  {summary.topGratitudeTags.map((g) => `${g.tag} (${g.count})`).join(' · ') || 'None logged'}
                 </p>
-                <ul className="mt-2 space-y-1.5 text-xs text-slate-700">
-                  {recentGratitudes.map((g) => (
-                    <li key={g.id} className="leading-snug">
-                      <span className="font-semibold text-slate-900">{g.tag}:</span> “{g.text}”
-                    </li>
-                  ))}
-                </ul>
+                {recentGratitudes.length > 0 ? (
+                  <ul className="mt-2 space-y-1.5 text-xs text-slate-700">
+                    {recentGratitudes.map((g) => (
+                      <li key={g.id} className="leading-snug">
+                        <span className="font-semibold text-slate-900">{g.tag}:</span> “{g.text}”
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-xs text-slate-500">
+                    No gratitude entries captured in this {rangeDays}-day window.
+                  </p>
+                )}
               </div>
             </div>
           </div>
 
-          {/* 7-Day Telemetry Snapshot Table */}
+          {/* 7-Day or 30-Day Telemetry Snapshot Table */}
           <div className="rounded-xl border border-slate-200 p-4">
-            <h2 className="text-sm font-bold text-slate-900">Recent 7-Day Daily Snapshot</h2>
+            <h2 className="text-sm font-bold text-slate-900">
+              {rangeDays === 7 ? 'Recent 7-Day Daily Snapshot' : '30-Day Daily Snapshot'}
+            </h2>
             <div className="mt-2.5 overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
@@ -321,12 +343,12 @@ export const TherapistSummaryModal: React.FC<TherapistSummaryModalProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
-                  {summary.dailyCurve.slice(-7).map((row) => (
+                  {(rangeDays === 7 ? summary.dailyCurve.slice(-7) : summary.dailyCurve).map((row) => (
                     <tr key={row.dateISO}>
                       <td className="py-1.5 font-sans font-medium text-slate-800">{row.dateISO}</td>
                       <td className="py-1.5 text-slate-600">{row.count}</td>
                       <td className="py-1.5 font-sans font-medium text-slate-800">
-                        {RULER_THEMES[row.dominant].name}
+                        {row.count > 0 ? RULER_THEMES[row.dominant].name : 'No check-ins'}
                       </td>
                       <td className="py-1.5 text-slate-700">{row.sleepHours.toFixed(1)}h</td>
                       <td className="py-1.5 text-slate-700">{row.avgHrv} ms</td>

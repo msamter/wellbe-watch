@@ -9,6 +9,7 @@ import {
   RefreshCw,
   RotateCcw,
   Sun,
+  Upload,
   Vibrate,
   Volume2,
   VolumeX,
@@ -45,6 +46,8 @@ interface CompanionPanelProps {
   todaySteps?: number;
   settings: AppSettings;
   exportFlashSeq: number;
+  trendsGaugeMode?: 'live' | 'balanced' | 'strained' | 'high';
+  onChangeTrendsGaugeMode?: (mode: 'live' | 'balanced' | 'strained' | 'high') => void;
   onUpdateBiometrics: (
     patch: Partial<
       Pick<
@@ -64,6 +67,7 @@ interface CompanionPanelProps {
   onExportJSON: () => void;
   onExportCSV: () => void;
   onExportMarkdown: () => void;
+  onImportVaultJSON?: (rawText: string) => { ok: boolean; message: string };
   onResetDemoData: () => void;
 }
 
@@ -89,6 +93,8 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
   todaySteps = 7200,
   settings,
   exportFlashSeq,
+  trendsGaugeMode = 'live',
+  onChangeTrendsGaugeMode,
   onUpdateBiometrics,
   onUpdateTodaySteps,
   onTriggerStressSpike,
@@ -101,11 +107,14 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
   onExportJSON,
   onExportCSV,
   onExportMarkdown,
+  onImportVaultJSON,
   onResetDemoData,
 }) => {
   const [voicePreviewStatus, setVoicePreviewStatus] = useState<string | null>(null);
+  const [importStatus, setImportStatus] = useState<{ ok: boolean; message: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const panelRef = useRef<HTMLElement | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   useFocusTrap(panelRef, open && mobileDrawer);
 
   useEffect(() => {
@@ -113,6 +122,12 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
     const t = window.setTimeout(() => setConfirmReset(false), 5000);
     return () => window.clearTimeout(t);
   }, [confirmReset]);
+
+  useEffect(() => {
+    if (!importStatus) return;
+    const t = window.setTimeout(() => setImportStatus(null), 5000);
+    return () => window.clearTimeout(t);
+  }, [importStatus]);
 
   if (!open) return null;
   const activeVoice: AnchorVoicePreset = settings.anchorVoice || 'tender';
@@ -152,7 +167,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
         </div>
         <ExpressiveIconButton
           variant="outlined"
-          size={32}
+          size={38}
           ariaLabel="Collapse Companion Studio Panel"
           onClick={onClose}
         >
@@ -245,17 +260,17 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
                 Last Night&apos;s Sleep
               </label>
               <span className="font-mono font-semibold text-[#93BBE0] tabular-nums">
-                {biometrics.sleepHours.toFixed(1)} hrs
+                {`${biometrics.sleepHours.toFixed(2).replace(/0$/, '')} hrs`}
               </span>
             </div>
             <input
               id="studio-slider-sleep"
               type="range"
-              min={4.0}
-              max={9.5}
-              step={0.1}
+              min={3.0}
+              max={11.0}
+              step={0.25}
               value={biometrics.sleepHours}
-              aria-valuetext={`${biometrics.sleepHours.toFixed(1)} hours`}
+              aria-valuetext={`${biometrics.sleepHours.toFixed(2).replace(/0$/, '')} hours`}
               onChange={(e) => onUpdateBiometrics({ sleepHours: Number(e.target.value) })}
               className="studio-slider w-full"
             />
@@ -393,7 +408,7 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
                   <button
                     type="button"
                     onClick={() => onUpdateSettings({ dndStressAlerts: false })}
-                    className="shrink-0 font-semibold text-[#63D4A3] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/70"
+                    className="min-h-[32px] shrink-0 rounded-md px-2 py-1 font-semibold text-[#63D4A3] hover:bg-[#63D4A3]/10 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/70"
                   >
                     Turn On
                   </button>
@@ -452,6 +467,52 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
               .md
             </ExpressiveButton>
           </div>
+
+          {onImportVaultJSON && (
+            <div>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept="application/json,.json"
+                aria-label="Import local JSON wellness vault backup"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (!file) return;
+                  file
+                    .text()
+                    .then((text) => {
+                      const result = onImportVaultJSON(text);
+                      setImportStatus(result);
+                    })
+                    .catch(() => {
+                      setImportStatus({ ok: false, message: 'Could not read selected file.' });
+                    });
+                }}
+              />
+              <ExpressiveButton
+                variant="outlined"
+                size="sm"
+                fullWidth
+                leadingIcon={<Upload className="h-3.5 w-3.5 text-[#A4DCC0]" />}
+                onClick={() => importInputRef.current?.click()}
+              >
+                Import Local Backup (.json)
+              </ExpressiveButton>
+              {importStatus && (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className={`mt-1.5 text-[11px] leading-snug ${
+                    importStatus.ok ? 'text-[#A4DCC0]' : 'text-[#F0B0A3]'
+                  }`}
+                >
+                  {importStatus.message}
+                </p>
+              )}
+            </div>
+          )}
         </section>
 
         {/* 3. Hardware & Demo Controls */}
@@ -588,6 +649,45 @@ export const CompanionPanel: React.FC<CompanionPanelProps> = React.memo(({
               </p>
             )}
           </div>
+
+          {onChangeTrendsGaugeMode && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <p className="text-xs text-[#9CA3A0]">Trends Gauge Preview</p>
+                <span className="text-[10.5px] text-[#63D4A3]">Tile 04</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {(
+                  [
+                    { id: 'live', label: 'Live' },
+                    { id: 'balanced', label: 'Bal' },
+                    { id: 'strained', label: 'Strain' },
+                    { id: 'high', label: 'High' },
+                  ] as const
+                ).map((tab) => {
+                  const active = trendsGaugeMode === tab.id;
+                  return (
+                    <ExpressiveSegmentButton
+                      key={tab.id}
+                      selected={active}
+                      selectedBg="#152920"
+                      selectedColor="#F4F6F5"
+                      selectedBorder="#63D4A3"
+                      idleBg="#1E2321"
+                      idleColor="#D1D6D4"
+                      idleBorder="#2E3532"
+                      selectedRadius="10px"
+                      idleRadius="999px"
+                      className="py-1.5 text-[11px]"
+                      onClick={() => onChangeTrendsGaugeMode(tab.id)}
+                    >
+                      {tab.label}
+                    </ExpressiveSegmentButton>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Direct Jump to Watch Screens */}
           <div>

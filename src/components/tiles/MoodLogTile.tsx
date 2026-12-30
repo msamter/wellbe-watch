@@ -103,11 +103,22 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
   const [visibleLimit, setVisibleLimit] = useState(40);
   const [selectedMoodId, setSelectedMoodId] = useState<string | null>(null);
   const [selectedGratitudeId, setSelectedGratitudeId] = useState<string | null>(null);
+  const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
   const [highlightedMood, setHighlightedMood] = useState<{ id: string; seq: number } | null>(
     recentlyLoggedMood
   );
   const consumeLoggedRef = React.useRef(onConsumeRecentlyLogged);
   consumeLoggedRef.current = onConsumeRecentlyLogged;
+
+  useEffect(() => {
+    if (!confirmDeleteKey) return;
+    const t = window.setTimeout(() => setConfirmDeleteKey(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [confirmDeleteKey]);
+
+  useEffect(() => {
+    setConfirmDeleteKey(null);
+  }, [selectedMoodId, selectedGratitudeId]);
 
   // Trigger the fresh-log UI animation once per newly logged emotion when shown in the Emotion Log
   useEffect(() => {
@@ -150,13 +161,25 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
 
   const counts = useMemo(() => {
     const q: Record<RulerQuadrant, number> = { red: 0, yellow: 0, blue: 0, green: 0 };
+    const weekCutoffMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    let weekMoods = 0;
     for (const m of moods) {
       q[m.quadrant] += 1;
+      if (new Date(m.timestamp).getTime() >= weekCutoffMs) {
+        weekMoods += 1;
+      }
+    }
+    let weekGratitudes = 0;
+    for (const g of gratitudes) {
+      if (new Date(g.timestamp).getTime() >= weekCutoffMs) {
+        weekGratitudes += 1;
+      }
     }
     return {
       all: moods.length + gratitudes.length,
       ...q,
       gratitude: gratitudes.length,
+      weekMoments: weekMoods + weekGratitudes,
     };
   }, [moods, gratitudes]);
 
@@ -185,231 +208,268 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
     [fullTimeline, visibleLimit]
   );
 
-  // Sub-view A: Mood Entry Detail Sheet (1:1 left-edge back peek supported)
-  if (selectedMood) {
-    const theme = RULER_THEMES[selectedMood.quadrant];
-    return (
-      <div
-        key={`mood-detail-${selectedMood.id}`}
-        className="animate-radial-reveal relative h-full w-full bg-[#121514]"
-      >
-        <CurvedTimeText timeText={timeText} label="Entry Detail" />
+  const detailOverlay = selectedMood ? (
+    <div
+      key={`mood-detail-${selectedMood.id}`}
+      className="animate-radial-reveal absolute inset-0 z-20 h-full w-full bg-[#121514]"
+    >
+      {(() => {
+        const theme = RULER_THEMES[selectedMood.quadrant];
+        const confirmKey = `mood:${selectedMood.id}`;
+        const isConfirming = confirmDeleteKey === confirmKey;
+        return (
+          <>
+            <CurvedTimeText timeText={timeText} label="Entry Detail" />
 
-        <WearScrollColumn
-          key={`scroll-mood-${selectedMood.id}`}
-          crownDelta={crownDelta}
-          onScrollReport={onScrollReport}
-          paddingTopClass="pt-[54px]"
-          paddingBottomClass="pb-[64px]"
-        >
-          <div className="flex flex-col gap-2.5">
-            {/* Emotion Header Card */}
-            <div
-              className="mx-auto w-full max-w-[254px] rounded-[20px] border p-3.5 text-center"
-              style={{
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-              }}
+            <WearScrollColumn
+              key={`scroll-mood-${selectedMood.id}`}
+              crownDelta={crownDelta}
+              onScrollReport={onScrollReport}
+              paddingTopClass="pt-[54px]"
+              paddingBottomClass="pb-[64px]"
             >
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-black/25 px-2.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider" style={{ color: theme.accent }}>
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{ backgroundColor: theme.accent }}
-                />
-                <span>{`${theme.name} · ${theme.energyLabel}`}</span>
-              </div>
-              <h3 className="mt-1.5 text-[18px] font-bold text-[#F4F6F5]">
-                {selectedMood.emotion}
-              </h3>
-              <p className="mt-0.5 flex items-center justify-center gap-1 font-mono text-[10px] text-[#D1D6D4]/85 tabular-nums">
-                <Clock className="h-3 w-3 opacity-80" />
-                <span>{formatExactTime(selectedMood.timestamp)}</span>
-              </p>
-            </div>
-
-            {/* Biometric Snapshot at Check-In */}
-            <div className="grid grid-cols-3 gap-1.5">
-              <div className="rounded-[14px] border border-[#2B312F] bg-[#181C1B] py-2 text-center">
-                <p className="text-[9px] text-[#9CA3A0]">HR</p>
-                <p className="mt-0.5 font-mono text-[11.5px] font-bold text-[#F4F6F5] tabular-nums">
-                  {`${selectedMood.hrAtLog} bpm`}
-                </p>
-              </div>
-              <div className="rounded-[14px] border border-[#2B312F] bg-[#181C1B] py-2 text-center">
-                <p className="text-[9px] text-[#9CA3A0]">HRV</p>
-                <p className="mt-0.5 font-mono text-[11.5px] font-bold text-[#63D4A3] tabular-nums">
-                  {`${selectedMood.hrvAtLog} ms`}
-                </p>
-              </div>
-              <div className="rounded-[14px] border border-[#2B312F] bg-[#181C1B] py-2 text-center">
-                <p className="text-[9px] text-[#9CA3A0]">Sleep</p>
-                <p className="mt-0.5 font-mono text-[11.5px] font-bold text-[#B0CCE5] tabular-nums">
-                  {`${selectedMood.sleepHoursAtLog.toFixed(1)}h`}
-                </p>
-              </div>
-            </div>
-
-            {/* Optional Note */}
-            {selectedMood.note && (
-              <div className="rounded-[18px] border border-[#2B312F] bg-[#181C1B] p-3 text-left">
-                <p className="text-[9.5px] font-semibold uppercase tracking-wider text-[#9CA3A0]">
-                  Reflection Note
-                </p>
-                <p className="mt-1 text-[11px] leading-snug text-[#E5E9E7]">
-                  {selectedMood.note}
-                </p>
-              </div>
-            )}
-
-            {/* Editable Context Tags */}
-            <div className="rounded-[18px] border border-[#2B312F] bg-[#181C1B] p-3 text-left">
-              <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[#9CA3A0]">
-                <Tag className="h-3 w-3 text-[#63D4A3]" />
-                <span>Context Tags</span>
-              </div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {CONTEXT_TAGS.map((tag) => {
-                  const active = selectedMood.tags.includes(tag);
-                  return (
-                    <ExpressiveChip
-                      key={tag}
-                      label={tag}
-                      selected={active}
-                      showCheckOnSelect
-                      size="xs"
-                      onClick={() => {
-                        onHaptic(theme.accent);
-                        onToggleTag(selectedMood.id, tag);
-                      }}
+              <div className="flex flex-col gap-2.5">
+                {/* Emotion Header Card */}
+                <div
+                  className="mx-auto w-full max-w-[254px] rounded-[20px] border p-3.5 text-center"
+                  style={{
+                    backgroundColor: theme.surface,
+                    borderColor: theme.border,
+                  }}
+                >
+                  <div
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-black/25 px-2.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider"
+                    style={{ color: theme.accent }}
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: theme.accent }}
                     />
-                  );
-                })}
+                    <span>{`${theme.name} · ${theme.energyLabel}`}</span>
+                  </div>
+                  <h3 className="mt-1.5 text-[18px] font-bold text-[#F4F6F5]">
+                    {selectedMood.emotion}
+                  </h3>
+                  <p className="mt-0.5 flex items-center justify-center gap-1 font-mono text-[10px] text-[#D1D6D4]/85 tabular-nums">
+                    <Clock className="h-3 w-3 opacity-80" />
+                    <span>{formatExactTime(selectedMood.timestamp)}</span>
+                  </p>
+                </div>
+
+                {/* Biometric Snapshot at Check-In */}
+                <div className="grid grid-cols-3 gap-1.5">
+                  <div className="rounded-[14px] border border-[#2B312F] bg-[#181C1B] py-2 text-center">
+                    <p className="text-[9px] text-[#9CA3A0]">HR</p>
+                    <p className="mt-0.5 font-mono text-[11.5px] font-bold text-[#F4F6F5] tabular-nums">
+                      {`${selectedMood.hrAtLog} bpm`}
+                    </p>
+                  </div>
+                  <div className="rounded-[14px] border border-[#2B312F] bg-[#181C1B] py-2 text-center">
+                    <p className="text-[9px] text-[#9CA3A0]">HRV</p>
+                    <p className="mt-0.5 font-mono text-[11.5px] font-bold text-[#63D4A3] tabular-nums">
+                      {`${selectedMood.hrvAtLog} ms`}
+                    </p>
+                  </div>
+                  <div className="rounded-[14px] border border-[#2B312F] bg-[#181C1B] py-2 text-center">
+                    <p className="text-[9px] text-[#9CA3A0]">Sleep</p>
+                    <p className="mt-0.5 font-mono text-[11.5px] font-bold text-[#B0CCE5] tabular-nums">
+                      {`${selectedMood.sleepHoursAtLog.toFixed(1)}h`}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Optional Note */}
+                {selectedMood.note && (
+                  <div className="rounded-[18px] border border-[#2B312F] bg-[#181C1B] p-3 text-left">
+                    <p className="text-[9.5px] font-semibold uppercase tracking-wider text-[#9CA3A0]">
+                      Reflection Note
+                    </p>
+                    <p className="mt-1 text-[11px] leading-snug text-[#E5E9E7]">
+                      {selectedMood.note}
+                    </p>
+                  </div>
+                )}
+
+                {/* Editable Context Tags */}
+                <div className="rounded-[18px] border border-[#2B312F] bg-[#181C1B] p-3 text-left">
+                  <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[#9CA3A0]">
+                    <Tag className="h-3 w-3 text-[#63D4A3]" />
+                    <span>Context Tags</span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {CONTEXT_TAGS.map((tag) => {
+                      const active = selectedMood.tags.includes(tag);
+                      return (
+                        <ExpressiveChip
+                          key={tag}
+                          label={tag}
+                          selected={active}
+                          showCheckOnSelect
+                          size="xs"
+                          onClick={() => {
+                            onHaptic(theme.accent);
+                            onToggleTag(selectedMood.id, tag);
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Actions: Back & 2-Step Delete */}
+                <div className="mx-auto grid w-full max-w-[254px] grid-cols-2 gap-2 pt-0.5">
+                  <ExpressiveButton
+                    variant="outlined"
+                    size="sm"
+                    fullWidth
+                    leadingIcon={<ArrowLeft className="h-3.5 w-3.5" />}
+                    onClick={() => {
+                      onHaptic();
+                      setSelectedMoodId(null);
+                    }}
+                  >
+                    Back
+                  </ExpressiveButton>
+
+                  <ExpressiveButton
+                    variant="danger"
+                    size="sm"
+                    fullWidth
+                    aria-label={isConfirming ? 'Confirm delete mood entry' : 'Delete mood entry'}
+                    leadingIcon={<Trash2 className="h-3.5 w-3.5" />}
+                    onClick={() => {
+                      if (!isConfirming) {
+                        onHaptic('#E8C96D');
+                        setConfirmDeleteKey(confirmKey);
+                        return;
+                      }
+                      onHaptic('#F0B0A3');
+                      const idToDelete = selectedMood.id;
+                      setConfirmDeleteKey(null);
+                      setSelectedMoodId(null);
+                      onDeleteMood(idToDelete);
+                    }}
+                  >
+                    {isConfirming ? 'Confirm?' : 'Delete'}
+                  </ExpressiveButton>
+                </div>
               </div>
-            </div>
+            </WearScrollColumn>
+          </>
+        );
+      })()}
+    </div>
+  ) : selectedGratitude ? (
+    <div
+      key={`gratitude-detail-${selectedGratitude.id}`}
+      className="animate-radial-reveal absolute inset-0 z-20 h-full w-full bg-[#121514]"
+    >
+      {(() => {
+        const confirmKey = `gratitude:${selectedGratitude.id}`;
+        const isConfirming = confirmDeleteKey === confirmKey;
+        return (
+          <>
+            <CurvedTimeText timeText={timeText} label="Gratitude" />
 
-            {/* Actions: Back & Delete */}
-            <div className="mx-auto grid w-full max-w-[254px] grid-cols-2 gap-2 pt-0.5">
-              <ExpressiveButton
-                variant="outlined"
-                size="sm"
-                fullWidth
-                leadingIcon={<ArrowLeft className="h-3.5 w-3.5" />}
-                onClick={() => {
-                  onHaptic();
-                  setSelectedMoodId(null);
-                }}
-              >
-                Back
-              </ExpressiveButton>
+            <WearScrollColumn
+              key={`scroll-gratitude-${selectedGratitude.id}`}
+              crownDelta={crownDelta}
+              onScrollReport={onScrollReport}
+              paddingTopClass="pt-[54px]"
+              paddingBottomClass="pb-[64px]"
+            >
+              <div className="flex flex-col gap-3">
+                <div className="mx-auto w-full max-w-[254px] rounded-[20px] border border-[#2A4D3D] bg-[#15221C] p-3.5 text-center">
+                  <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-[#63D4A3]/15 text-[#63D4A3]">
+                    <Heart className="h-4 w-4" />
+                  </div>
+                  <p className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-[#63D4A3]">
+                    {selectedGratitude.tag}
+                  </p>
+                  <p className="mt-1.5 text-[12.5px] font-semibold leading-snug text-[#F4F6F5]">
+                    &ldquo;{selectedGratitude.text}&rdquo;
+                  </p>
+                  <p className="mt-2 font-mono text-[9.5px] text-[#9CA3A0] tabular-nums">
+                    {formatExactTime(selectedGratitude.timestamp)}
+                  </p>
+                </div>
 
-              <ExpressiveButton
-                variant="danger"
-                size="sm"
-                fullWidth
-                leadingIcon={<Trash2 className="h-3.5 w-3.5" />}
-                onClick={() => {
-                  onHaptic('#F0B0A3');
-                  const idToDelete = selectedMood.id;
-                  setSelectedMoodId(null);
-                  onDeleteMood(idToDelete);
-                }}
-              >
-                Delete
-              </ExpressiveButton>
-            </div>
-          </div>
-        </WearScrollColumn>
-      </div>
-    );
-  }
+                <div className="mx-auto grid w-full max-w-[254px] grid-cols-2 gap-2">
+                  <ExpressiveButton
+                    variant="outlined"
+                    size="sm"
+                    fullWidth
+                    leadingIcon={<ArrowLeft className="h-3.5 w-3.5" />}
+                    onClick={() => {
+                      onHaptic();
+                      setSelectedGratitudeId(null);
+                    }}
+                  >
+                    Back
+                  </ExpressiveButton>
 
-  // Sub-view B: Gratitude Entry Detail Sheet
-  if (selectedGratitude) {
-    return (
-      <div
-        key={`gratitude-detail-${selectedGratitude.id}`}
-        className="animate-radial-reveal relative h-full w-full bg-[#121514]"
-      >
-        <CurvedTimeText timeText={timeText} label="Gratitude" />
-
-        <WearScrollColumn
-          key={`scroll-gratitude-${selectedGratitude.id}`}
-          crownDelta={crownDelta}
-          onScrollReport={onScrollReport}
-          paddingTopClass="pt-[54px]"
-          paddingBottomClass="pb-[64px]"
-        >
-          <div className="flex flex-col gap-3">
-            <div className="mx-auto w-full max-w-[254px] rounded-[20px] border border-[#2A4D3D] bg-[#15221C] p-3.5 text-center">
-              <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-full bg-[#63D4A3]/15 text-[#63D4A3]">
-                <Heart className="h-4 w-4" />
+                  <ExpressiveButton
+                    variant="danger"
+                    size="sm"
+                    fullWidth
+                    aria-label={
+                      isConfirming ? 'Confirm delete gratitude entry' : 'Delete gratitude entry'
+                    }
+                    leadingIcon={<Trash2 className="h-3.5 w-3.5" />}
+                    onClick={() => {
+                      if (!isConfirming) {
+                        onHaptic('#E8C96D');
+                        setConfirmDeleteKey(confirmKey);
+                        return;
+                      }
+                      onHaptic('#F0B0A3');
+                      const idToDelete = selectedGratitude.id;
+                      setConfirmDeleteKey(null);
+                      setSelectedGratitudeId(null);
+                      onDeleteGratitude(idToDelete);
+                    }}
+                  >
+                    {isConfirming ? 'Confirm?' : 'Delete'}
+                  </ExpressiveButton>
+                </div>
               </div>
-              <p className="mt-2 text-[10px] font-semibold uppercase tracking-wider text-[#63D4A3]">
-                {selectedGratitude.tag}
-              </p>
-              <p className="mt-1.5 text-[12.5px] font-semibold leading-snug text-[#F4F6F5]">
-                &ldquo;{selectedGratitude.text}&rdquo;
-              </p>
-              <p className="mt-2 font-mono text-[9.5px] text-[#9CA3A0] tabular-nums">
-                {formatExactTime(selectedGratitude.timestamp)}
-              </p>
-            </div>
-
-            <div className="mx-auto grid w-full max-w-[254px] grid-cols-2 gap-2">
-              <ExpressiveButton
-                variant="outlined"
-                size="sm"
-                fullWidth
-                leadingIcon={<ArrowLeft className="h-3.5 w-3.5" />}
-                onClick={() => {
-                  onHaptic();
-                  setSelectedGratitudeId(null);
-                }}
-              >
-                Back
-              </ExpressiveButton>
-
-              <ExpressiveButton
-                variant="danger"
-                size="sm"
-                fullWidth
-                leadingIcon={<Trash2 className="h-3.5 w-3.5" />}
-                onClick={() => {
-                  onHaptic('#F0B0A3');
-                  const idToDelete = selectedGratitude.id;
-                  setSelectedGratitudeId(null);
-                  onDeleteGratitude(idToDelete);
-                }}
-              >
-                Delete
-              </ExpressiveButton>
-            </div>
-          </div>
-        </WearScrollColumn>
-      </div>
-    );
-  }
+            </WearScrollColumn>
+          </>
+        );
+      })()}
+    </div>
+  ) : null;
 
   return (
     <div key="mood-log-main" className="relative h-full w-full bg-[#121514]">
+      <div
+        inert={hasDetail || undefined}
+        aria-hidden={hasDetail || undefined}
+        className={`h-full w-full ${hasDetail ? 'invisible pointer-events-none' : ''}`}
+      >
       <CurvedTimeText timeText={timeText} label="Mood Log" />
 
       <WearScrollColumn
         key="scroll-mood-log-main"
         crownDelta={crownDelta}
         onScrollReport={onScrollReport}
-        paddingTopClass="pt-[40px]"
-        paddingBottomClass="pb-[56px]"
+        paddingTopClass="pt-[52px]"
+        paddingBottomClass="pb-[68px]"
         resetScrollKey={`${filter}-${filterSeq}`}
       >
         <div className="flex flex-col gap-2">
           {/* Compact Header Count + Shape-Morphing Actions */}
           <div className="flex flex-col items-center text-center">
-            <p className="font-mono text-[10px] text-[#9CA3A0] tabular-nums">
+            <p className="font-mono text-[10.5px] text-[#9CA3A0] tabular-nums">
               <MicroRollNumber value={moods.length} className="font-semibold text-[#E5E9E7]" />
               {' moods · '}
               <MicroRollNumber value={gratitudes.length} className="font-semibold text-[#63D4A3]" />
               {' gratitudes'}
+            </p>
+            <p className="mt-0.5 text-[9.5px] text-[#8E9693]">
+              {counts.weekMoments > 0
+                ? `${counts.weekMoments} checked-in ${counts.weekMoments === 1 ? 'moment' : 'moments'} this week`
+                : 'Log at your own pace whenever you check in'}
             </p>
             <div className="mt-1.5 flex items-center justify-center gap-1.5">
               <ExpressiveButton
@@ -449,7 +509,7 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
               )}
             </div>
             {syncNotice && (
-              <p role="status" aria-live="polite" className="mt-1 text-[9.5px] font-medium text-[#E8C96D]">
+              <p role="status" aria-live="polite" className="mt-1 text-[10px] font-medium text-[#E8C96D]">
                 {syncNotice}
               </p>
             )}
@@ -471,7 +531,7 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
                   selectedBorder={opt.dotColor || m3Colors.primary}
                   accentColor={m3Colors.onSurface}
                   trailing={
-                    <span className="font-mono text-[8.5px] opacity-75 tabular-nums">
+                    <span className="font-mono text-[10px] opacity-80 tabular-nums">
                       <MicroRollNumber value={count} />
                     </span>
                   }
@@ -646,27 +706,27 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
                               className="text-[12.5px] font-bold text-[#F4F6F5]"
                             />
                             <span
-                              className="shrink-0 text-[9px] font-semibold"
+                              className="shrink-0 text-[10px] font-semibold"
                               style={{ color: theme.accent }}
                             >
                               {isJustLogged ? 'Logged' : theme.name}
                             </span>
                           </div>
-                          <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[9.5px] text-[#9CA3A0] tabular-nums">
+                          <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-[#9CA3A0] tabular-nums">
                             <span>{formatRelativeTime(m.timestamp)}</span>
                             <span aria-hidden="true">·</span>
                             <span className="inline-flex items-center gap-0.5">
-                              <Activity className="h-2.5 w-2.5 text-[#63D4A3]" />
-                              {m.hrAtLog}
+                              <Activity aria-hidden="true" className="h-2.5 w-2.5 text-[#63D4A3]" />
+                              <span>{`${m.hrAtLog} bpm`}</span>
                             </span>
                             <span aria-hidden="true">·</span>
                             <span className="inline-flex items-center gap-0.5">
-                              <Moon className="h-2.5 w-2.5 text-[#B0CCE5]" />
-                              {`${m.sleepHoursAtLog.toFixed(1)}h`}
+                              <Moon aria-hidden="true" className="h-2.5 w-2.5 text-[#B0CCE5]" />
+                              <span>{`${m.sleepHoursAtLog.toFixed(1)}h`}</span>
                             </span>
                           </div>
                           {m.tags.length > 0 && (
-                            <p className="mt-0.5 truncate text-[9px] font-medium text-[#A4B0AC]">
+                            <p className="mt-0.5 truncate text-[10px] font-medium text-[#A4B0AC]">
                               {m.tags.slice(0, 3).join(' · ')}
                             </p>
                           )}
@@ -698,6 +758,8 @@ export const MoodLogTile: React.FC<MoodLogTileProps> = ({
           </AnimatePresence>
         </div>
       </WearScrollColumn>
+      </div>
+      {detailOverlay}
     </div>
   );
 };

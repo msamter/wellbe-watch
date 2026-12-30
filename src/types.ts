@@ -216,6 +216,7 @@ export interface ScheduledRoutine {
 }
 
 export interface WellbeState {
+  schemaVersion?: number;
   moods: MoodEntry[];
   gratitudes: GratitudeEntry[];
   resets: ResetSession[];
@@ -293,10 +294,10 @@ export interface AnalyticsSummary {
   hrvDelta: number;
   avgHr: number;
   avgRestingHr: number;
-  goodSleepMoodAvg: number;
-  shortSleepMoodAvg: number;
-  highStepsMoodAvg: number;
-  lowStepsMoodAvg: number;
+  goodSleepMoodAvg: number | null;
+  shortSleepMoodAvg: number | null;
+  highStepsMoodAvg: number | null;
+  lowStepsMoodAvg: number | null;
   sleepMoodCorrelationText: string;
   sleepMoodLiftPct: number;
   burnoutScore: number;
@@ -313,7 +314,7 @@ export interface AnalyticsSummary {
     dateShort: string;
     label: string;
     isToday: boolean;
-    score: number;
+    score: number | null;
     sleepHours: number;
     avgHrv: number;
     steps: number;

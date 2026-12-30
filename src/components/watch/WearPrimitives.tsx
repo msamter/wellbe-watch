@@ -21,8 +21,9 @@ export function formatRelativeTime(iso: string): string {
 }
 
 export function formatSleepHours(hours: number): string {
-  const whole = Math.floor(hours);
-  const mins = Math.round((hours - whole) * 60);
+  const totalMins = Math.max(0, Math.round(hours * 60));
+  const whole = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
   return `${whole}h ${String(mins).padStart(2, '0')}m`;
 }
 
@@ -394,7 +395,7 @@ export const WearScrollColumn: React.FC<WearScrollColumnProps> = ({
           })
         : null;
     if (mutationObserver) {
-      mutationObserver.observe(contentEl, { childList: true, subtree: true });
+      mutationObserver.observe(contentEl, { childList: true, subtree: false });
     }
 
     return () => {
@@ -511,61 +512,6 @@ export const EdgeActionButton: React.FC<EdgeActionButtonProps> = ({
         <span>{label}</span>
       </motion.button>
     </div>
-  );
-};
-
-/**
- * WearChip: Tactile full-pill Wear OS button (min-height: 44px) with M3 Expressive pill -> squircle morph.
- */
-interface WearChipProps {
-  onClick: () => void;
-  children: React.ReactNode;
-  active?: boolean;
-  accentColor?: string;
-  surfaceColor?: string;
-  borderColor?: string;
-  className?: string;
-}
-
-export const WearChip: React.FC<WearChipProps> = ({
-  onClick,
-  children,
-  active = false,
-  accentColor,
-  surfaceColor,
-  borderColor,
-  className = '',
-}) => {
-  const prefersReducedMotion = useReducedMotion();
-  return (
-    <motion.button
-      type="button"
-      onClick={onClick}
-      whileHover={prefersReducedMotion ? undefined : { scale: 1.015 }}
-      whileTap={
-        prefersReducedMotion
-          ? undefined
-          : { scale: 0.94, borderRadius: m3Shapes.squirclePress }
-      }
-      animate={{ borderRadius: active ? m3Shapes.large : m3Shapes.pill }}
-      transition={prefersReducedMotion ? m3Springs.defaultEffects : m3Springs.fastSpatial}
-      style={
-        active && accentColor
-          ? {
-              backgroundColor: surfaceColor || 'rgba(99,212,163,0.16)',
-              borderColor: borderColor || accentColor,
-              color: accentColor,
-            }
-          : undefined
-      }
-      className={`flex min-h-[44px] w-full items-center justify-between border px-4 py-2 text-left text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/75 ${
-        active
-          ? 'bg-[#222826] border-[#38403D] text-[#F4F6F5]'
-          : 'bg-[#181C1B] border-[#2B312F] text-[#E5E9E7] hover:bg-[#202523]'
-      } ${className}`}
-    >
-      {children}
-    </motion.button>
   );
 };
 

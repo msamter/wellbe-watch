@@ -400,7 +400,9 @@ export const EmotionPersonalityHero: React.FC<EmotionPersonalityHeroProps> = ({
       <motion.h3
         animate={ambientNameBounce.animate}
         transition={ambientNameBounce.transition}
-        className="mt-1.5 flex items-center justify-center text-[25px] font-bold leading-none tracking-tight text-[#F4F6F5]"
+        className={`mt-1.5 flex max-w-[288px] flex-wrap items-center justify-center text-center font-bold leading-tight tracking-tight text-[#F4F6F5] ${
+          emotion.length >= 10 ? 'text-[21px]' : 'text-[25px]'
+        }`}
         style={{ textShadow: `0 0 18px ${theme.accent}66` }}
         aria-label={emotion}
       >

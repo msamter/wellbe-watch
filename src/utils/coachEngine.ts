@@ -45,9 +45,16 @@ function formatMonthDay(d: Date): string {
 
 export function computeAnalyticsSummary(state: WellbeState, rangeDays: 7 | 30): AnalyticsSummary {
   const now = new Date();
-  const cutoffMs = now.getTime() - rangeDays * 24 * 60 * 60 * 1000;
-  const startDate = new Date(now);
-  startDate.setDate(now.getDate() - (rangeDays - 1));
+  const startDate = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() - (rangeDays - 1),
+    0,
+    0,
+    0,
+    0
+  );
+  const cutoffMs = startDate.getTime();
   const dateRangeLabel = `${formatMonthDay(startDate)} – ${formatMonthDay(now)}`;
 
   const moodsInRange = state.moods.filter((m) => new Date(m.timestamp).getTime() >= cutoffMs);
@@ -201,7 +208,7 @@ export function computeAnalyticsSummary(state: WellbeState, rangeDays: 7 | 30): 
   const goodSleepMoods = moodsInRange.filter((m) => m.sleepHoursAtLog >= 7.0);
   const shortSleepMoods = moodsInRange.filter((m) => m.sleepHoursAtLog < 7.0);
 
-  const avgScoreOf = (list: typeof moodsInRange, fallback: number) =>
+  const avgScoreOf = (list: typeof moodsInRange): number | null =>
     list.length
       ? Number(
           (
@@ -209,21 +216,31 @@ export function computeAnalyticsSummary(state: WellbeState, rangeDays: 7 | 30): 
             list.length
           ).toFixed(1)
         )
-      : fallback;
+      : null;
 
-  const goodSleepMoodAvg = avgScoreOf(goodSleepMoods, 3.8);
-  const shortSleepMoodAvg = avgScoreOf(shortSleepMoods, 2.7);
+  const goodSleepMoodAvg = avgScoreOf(goodSleepMoods);
+  const shortSleepMoodAvg = avgScoreOf(shortSleepMoods);
 
+  const hasBothSleepBuckets = goodSleepMoods.length > 0 && shortSleepMoods.length > 0;
   const goodPleasantRate = goodSleepMoods.length
     ? goodSleepMoods.filter((m) => m.quadrant === 'green' || m.quadrant === 'yellow').length /
       goodSleepMoods.length
-    : 0.72;
+    : 0;
   const shortPleasantRate = shortSleepMoods.length
     ? shortSleepMoods.filter((m) => m.quadrant === 'green' || m.quadrant === 'yellow').length /
       shortSleepMoods.length
-    : 0.38;
-  const sleepMoodLiftPct = Math.max(8, Math.round((goodPleasantRate - shortPleasantRate) * 100));
-  const sleepMoodCorrelationText = `On days following 7+ hours of sleep, your mood averaged ${goodSleepMoodAvg}/5 compared with ${shortSleepMoodAvg}/5 after shorter nights.`;
+    : 0;
+  const sleepMoodLiftPct = hasBothSleepBuckets
+    ? Math.max(0, Math.round((goodPleasantRate - shortPleasantRate) * 100))
+    : 0;
+  const sleepMoodCorrelationText =
+    goodSleepMoodAvg !== null && shortSleepMoodAvg !== null
+      ? `On days following 7+ hours of sleep, your mood averaged ${goodSleepMoodAvg}/5 compared with ${shortSleepMoodAvg}/5 after shorter nights.`
+      : goodSleepMoodAvg !== null
+      ? `On days following 7+ hours of sleep, your mood averaged ${goodSleepMoodAvg}/5 (log after shorter nights to compare).`
+      : shortSleepMoodAvg !== null
+      ? `After nights under 7 hours, your mood averaged ${shortSleepMoodAvg}/5 (log after 7+ hour nights to compare).`
+      : 'Log moods alongside sleep telemetry to unlock your personal sleep–mood comparison.';
 
   // Daily curve spanning selected rangeDays (bucket moods by local YYYY-MM-DD to match dailyBiometrics.dateISO)
   const moodsByLocalDate = new Map<string, typeof moodsInRange>();
@@ -258,7 +275,7 @@ export function computeAnalyticsSummary(state: WellbeState, rangeDays: 7 | 30): 
       dateShort: formatMonthDay(dObj),
       label: isToday ? 'Now' : dObj.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2),
       isToday,
-      score: dayMoods.length ? Number((scoreSum / dayMoods.length).toFixed(1)) : 3.4,
+      score: dayMoods.length ? Number((scoreSum / dayMoods.length).toFixed(1)) : null,
       sleepHours: b.sleepHours,
       avgHrv: b.avgHrv,
       steps: b.steps,
@@ -268,17 +285,19 @@ export function computeAnalyticsSummary(state: WellbeState, rangeDays: 7 | 30): 
   });
 
   // Steps x Mood comparison
-  const activeDays = dailyCurve.filter((d) => d.steps >= 7000 && d.count > 0);
-  const lighterDays = dailyCurve.filter((d) => d.steps < 7000 && d.count > 0);
+  const activeDays = dailyCurve.filter((d) => d.steps >= 7000 && d.count > 0 && d.score !== null);
+  const lighterDays = dailyCurve.filter((d) => d.steps < 7000 && d.count > 0 && d.score !== null);
   const highStepsMoodAvg = activeDays.length
-    ? Number((activeDays.reduce((s, d) => s + d.score, 0) / activeDays.length).toFixed(1))
-    : 3.9;
+    ? Number((activeDays.reduce((s, d) => s + (d.score ?? 0), 0) / activeDays.length).toFixed(1))
+    : null;
   const lowStepsMoodAvg = lighterDays.length
-    ? Number((lighterDays.reduce((s, d) => s + d.score, 0) / lighterDays.length).toFixed(1))
-    : 3.0;
+    ? Number((lighterDays.reduce((s, d) => s + (d.score ?? 0), 0) / lighterDays.length).toFixed(1))
+    : null;
 
   // Burnout Resilience Gauge — Autonomic Load Model (0 Balanced -> 100 Risk)
-  const lowEnergyDays = dailyCurve.filter((d) => d.score < 3.2 || d.sleepHours < 6.4).length;
+  const lowEnergyDays = dailyCurve.filter(
+    (d) => (d.score !== null && d.score < 3.2) || d.sleepHours < 6.4
+  ).length;
   const sleepLoad = Math.max(0, (7.6 - avgSleep) * 18);
   const hrvLoad = Math.max(0, (baselineHrv30d - state.liveBiometrics.hrv) * 1.1);
   const rhrLoad = Math.max(0, (avgRestingHr - 58) * 1.5);

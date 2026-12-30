@@ -45,7 +45,7 @@ export default defineConfig(() => {
             groups: [
               {
                 name: 'vendor-react',
-                test: /[\\/]node_modules[\\/](react|react-dom|react-is|scheduler)[\\/]/,
+                test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
                 priority: 30,
               },
               {

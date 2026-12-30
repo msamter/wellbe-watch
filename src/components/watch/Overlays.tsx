@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
@@ -287,7 +287,7 @@ export const QuickSettingsShade: React.FC<QuickSettingsShadeProps> = ({
             </div>
             <ExpressiveIconButton
               variant="outlined"
-              size={34}
+              size={40}
               ariaLabel="Close Settings"
               onClick={() => {
                 onHaptic();
@@ -702,6 +702,17 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useFocusTrap(dialogRef, active);
   const activeNotifications = notifications.filter((n) => !n.dismissed);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
+
+  useEffect(() => {
+    if (!active) setConfirmClearAll(false);
+  }, [active]);
+
+  useEffect(() => {
+    if (!confirmClearAll) return;
+    const t = window.setTimeout(() => setConfirmClearAll(false), 4000);
+    return () => window.clearTimeout(t);
+  }, [confirmClearAll]);
 
   const handleAction = (n: StressAlertItem) => {
     onDismissNotification(n.id);
@@ -797,14 +808,14 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
             </div>
             <ExpressiveIconButton
               variant="outlined"
-              size={34}
+              size={40}
               ariaLabel="Close Notifications"
               onClick={() => {
                 onHaptic();
                 onClose();
               }}
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </ExpressiveIconButton>
           </div>
 
@@ -839,21 +850,20 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1.5">
                         <span
-                          className="truncate text-[9.5px] font-bold tracking-wide"
+                          className="truncate text-[10px] font-bold tracking-wide"
                           style={{ color: vis.accent }}
                         >
                           {n.appName || 'WELLBE+'}
                         </span>
                         <div className="flex shrink-0 items-center gap-1">
-                          <span className="font-mono text-[9.5px] text-[#9CA3A0] tabular-nums">
+                          <span className="font-mono text-[10px] text-[#9CA3A0] tabular-nums">
                             {formatRelativeTime(n.timestamp)}
                           </span>
                           <ExpressiveIconButton
                             variant="standard"
-                            size={34}
+                            size={38}
                             ariaLabel={`Dismiss ${n.title}`}
                             accentColor="#9CA3A0"
-                            className="-my-1.5 -mr-1.5"
                             onClick={() => {
                               onHaptic();
                               onDismissNotification(n.id);
@@ -893,16 +903,22 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
 
           {activeNotifications.length > 0 && (
             <ExpressiveButton
-              variant="outlined"
+              variant={confirmClearAll ? 'danger' : 'outlined'}
               size="xs"
               leadingIcon={<Trash2 className="h-3 w-3" />}
               className="mx-auto mt-1"
               onClick={() => {
-                onHaptic();
+                if (!confirmClearAll) {
+                  onHaptic('#E8C96D');
+                  setConfirmClearAll(true);
+                  return;
+                }
+                onHaptic('#F0B0A3');
+                setConfirmClearAll(false);
                 onClearAll();
               }}
             >
-              Clear All
+              {confirmClearAll ? 'Confirm Clear All' : 'Clear All'}
             </ExpressiveButton>
           )}
         </div>
@@ -938,7 +954,7 @@ export const StressAlertOverlay: React.FC<StressAlertOverlayProps> = ({
       role="alertdialog"
       aria-modal="true"
       aria-label="Elevated Body-Response Alert"
-      className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#141212]/96 px-9 text-center backdrop-blur-md focus:outline-none"
+      className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#141212]/98 px-9 text-center focus:outline-none"
     >
       {/* Perimeter Terracotta Pulse Ring */}
       <div
@@ -947,7 +963,7 @@ export const StressAlertOverlay: React.FC<StressAlertOverlayProps> = ({
       />
 
       <div className="mb-2.5 flex h-12 w-12 items-center justify-center rounded-full border border-[#E89B8C]/50 bg-[#2F1C19] text-[#E89B8C]">
-        <Activity className="h-6 w-6" />
+        <Activity aria-hidden="true" className="h-6 w-6" />
       </div>
 
       <p className="text-[11px] font-semibold uppercase tracking-wider text-[#E89B8C]">
@@ -982,15 +998,62 @@ export const StressAlertOverlay: React.FC<StressAlertOverlayProps> = ({
             16-Grid Log
           </ExpressiveButton>
           <ExpressiveButton
-            variant="text"
+            variant="outlined"
             size="md"
             fullWidth
-            borderColor="#2C3230"
+            accentColor="#E5E9E7"
+            borderColor="#424B48"
             onClick={onDismiss}
           >
             Dismiss
           </ExpressiveButton>
         </div>
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+ * 4. NON-BLOCKING GENTLE STRESS NUDGE BANNER (MODERATE AUTONOMIC SHIFTS)
+ * ========================================================================== */
+
+interface GentleStressNudgeBannerProps {
+  reason: string;
+  onStartQuickSigh: () => void;
+  onDismiss: () => void;
+}
+
+export const GentleStressNudgeBanner: React.FC<GentleStressNudgeBannerProps> = ({
+  reason,
+  onStartQuickSigh,
+  onDismiss,
+}) => {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="pointer-events-none absolute inset-x-0 bottom-[42px] z-[25] flex justify-center px-7"
+    >
+      <div className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-[#E8C96D]/45 bg-[#1B1915]/96 py-1 pl-2.5 pr-1 shadow-xl">
+        <Activity aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-[#E8C96D]" />
+        <span className="max-w-[116px] truncate text-[10px] font-medium text-[#F4F6F5]">
+          {reason}
+        </span>
+        <button
+          type="button"
+          onClick={onStartQuickSigh}
+          className="min-h-[30px] shrink-0 rounded-full bg-[#63D4A3] px-2.5 text-[10px] font-bold text-[#0B1A13] transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]"
+        >
+          1m Sigh
+        </button>
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss gentle body-response suggestion"
+          className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full text-[#9CA3A0] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]"
+        >
+          <X aria-hidden="true" className="h-3.5 w-3.5" />
+        </button>
       </div>
     </div>
   );

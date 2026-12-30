@@ -59,7 +59,7 @@ export const SanctuaryAudioBar: React.FC<SanctuaryAudioBarProps> = ({
         <ExpressiveIconButton
           variant="tonal"
           toggled={playing}
-          size={compact ? 32 : 36}
+          size={compact ? 38 : 40}
           onClick={() => {
             onHaptic();
             setPlaying((p) => !p);
@@ -71,17 +71,18 @@ export const SanctuaryAudioBar: React.FC<SanctuaryAudioBarProps> = ({
 
         <div className="min-w-0 text-left">
           <div className="flex items-center gap-1">
-            <Music className="h-3 w-3 shrink-0 text-[#63D4A3]" />
+            <Music aria-hidden="true" className="h-3 w-3 shrink-0 text-[#63D4A3]" />
             <span className="truncate text-[10.5px] font-semibold text-[#F4F6F5]">
               Soothing Sanctuary
             </span>
             <span
+              aria-hidden="true"
               className={`h-1.5 w-1.5 shrink-0 rounded-full transition-colors ${
                 playing ? 'bg-[#63D4A3]' : 'bg-[#4E5754]'
               }`}
             />
           </div>
-          <p className="truncate text-[9px] text-[#9CA3A0]">
+          <p className="truncate text-[10px] text-[#9CA3A0]">
             {compact
               ? `Sanctuary · ${playing ? 'Playing' : 'Paused'}`
               : `Piano & Harp · ${playing ? 'Playing' : 'Paused'}`}
@@ -90,7 +91,7 @@ export const SanctuaryAudioBar: React.FC<SanctuaryAudioBarProps> = ({
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
-        <Volume2 aria-hidden="true" className="h-3 w-3 text-[#63D4A3]" />
+        <Volume2 aria-hidden="true" className="h-3.5 w-3.5 text-[#63D4A3]" />
         <input
           type="range"
           min={0}
@@ -100,7 +101,7 @@ export const SanctuaryAudioBar: React.FC<SanctuaryAudioBarProps> = ({
           onChange={(e) => setVolume(Number(e.target.value))}
           aria-label="Sanctuary audio volume"
           aria-valuetext={`${Math.round(volume * 100)} percent`}
-          className={`studio-slider cursor-pointer py-2 ${compact ? 'w-14' : 'w-16'}`}
+          className={`studio-slider min-h-[36px] cursor-pointer py-2 ${compact ? 'w-14' : 'w-16'}`}
         />
       </div>
     </div>

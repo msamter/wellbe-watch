@@ -1,7 +1,15 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { animate, motion, MotionValue, useMotionValue, useTransform } from 'motion/react';
-import { ChevronDown, ChevronLeft, ChevronUp, Sun } from 'lucide-react';
+import {
+  animate,
+  motion,
+  MotionValue,
+  useMotionValue,
+  useReducedMotion,
+  useTransform,
+} from 'motion/react';
+import { ChevronLeft } from 'lucide-react';
 import { TILES, TileId, WatchCaseFinish } from '../../types';
+import { WatchHardwareFrame } from './WatchHardwareFrame';
 
 export interface WatchStageTransition {
   seq: number;
@@ -45,7 +53,6 @@ const BEZEL_INSET_PX = (CASE_PX - VIEWPORT_PX) / 2;
 const VERTICAL_EDGE_ZONE_RATIO = 0.25;
 const VERTICAL_EDGE_ZONE_PX = VIEWPORT_PX * VERTICAL_EDGE_ZONE_RATIO;
 
-const CROWN_RIBS = Array.from({ length: 11 }, (_, i) => i);
 const SCROLL_TRACK_START_DEG = 64;
 const SCROLL_TRACK_END_DEG = 116;
 const SCROLL_THUMB_SPAN = 16;
@@ -121,35 +128,6 @@ const SHEET_SPRING = {
   mass: 0.85,
 };
 
-const CASE_STYLES: Record<
-  WatchCaseFinish,
-  {
-    outerGradient: string;
-    crownGradient: string;
-    lugColor: string;
-    rimBorder: string;
-  }
-> = {
-  obsidian: {
-    outerGradient: 'radial-gradient(circle at 30% 20%, #3a3f4a 0%, #1c1f26 42%, #0c0d11 100%)',
-    crownGradient: 'linear-gradient(180deg, #4b5262 0%, #1f232b 50%, #0e1015 100%)',
-    lugColor: '#12141a',
-    rimBorder: 'rgba(255,255,255,0.16)',
-  },
-  silver: {
-    outerGradient: 'radial-gradient(circle at 30% 20%, #f1f5f9 0%, #cbd5e1 44%, #64748b 100%)',
-    crownGradient: 'linear-gradient(180deg, #f8fafc 0%, #94a3b8 52%, #475569 100%)',
-    lugColor: '#1e242d',
-    rimBorder: 'rgba(255,255,255,0.55)',
-  },
-  champagne: {
-    outerGradient: 'radial-gradient(circle at 30% 20%, #f7e6c4 0%, #c8ad7f 46%, #6f5a38 100%)',
-    crownGradient: 'linear-gradient(180deg, #faebd0 0%, #b89b6a 52%, #645032 100%)',
-    lugColor: '#1c1814',
-    rimBorder: 'rgba(250,235,208,0.45)',
-  },
-};
-
 export const WatchChassis: React.FC<WatchChassisProps> = ({
   activeTile,
   onSelectTile,
@@ -179,7 +157,10 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
   showLegend = true,
   children,
 }) => {
-  const finish = CASE_STYLES[caseFinish];
+  const prefersReducedMotion = useReducedMotion();
+  const prefersReducedMotionRef = useRef(Boolean(prefersReducedMotion));
+  prefersReducedMotionRef.current = Boolean(prefersReducedMotion);
+
   const clampedBrightness = Math.max(20, Math.min(100, brightnessPct));
   const brightnessScrimOpacity = aodEnabled
     ? 0
@@ -290,6 +271,13 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
   const animateTopSheet = useCallback(
     (targetY: number, velocity = 0, unmountWhenClosed = false) => {
       stopTopAnim();
+      if (prefersReducedMotionRef.current) {
+        topSheetY.set(targetY);
+        if (unmountWhenClosed && verticalOverlayRef.current === 'none') {
+          setMountedSheet((cur) => (cur === 'notifications' ? 'none' : cur));
+        }
+        return;
+      }
       const token = topAnimTokenRef.current;
       topAnimRef.current = animate(topSheetY, targetY, {
         ...SHEET_SPRING,
@@ -315,6 +303,13 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
   const animateBottomSheet = useCallback(
     (targetY: number, velocity = 0, unmountWhenClosed = false) => {
       stopBotAnim();
+      if (prefersReducedMotionRef.current) {
+        bottomSheetY.set(targetY);
+        if (unmountWhenClosed && verticalOverlayRef.current === 'none') {
+          setMountedSheet((cur) => (cur === 'settings' ? 'none' : cur));
+        }
+        return;
+      }
       const token = botAnimTokenRef.current;
       botAnimRef.current = animate(bottomSheetY, targetY, {
         ...SHEET_SPRING,
@@ -476,11 +471,19 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
   const snapDragBack = (vx = 0, vy = 0) => {
     if (backPeekX.get() !== 0) {
       backPeekAnimRef.current?.stop();
-      backPeekAnimRef.current = animate(backPeekX, 0, { ...SHEET_SPRING, velocity: vx * 1000 });
+      if (prefersReducedMotionRef.current) {
+        backPeekX.set(0);
+      } else {
+        backPeekAnimRef.current = animate(backPeekX, 0, { ...SHEET_SPRING, velocity: vx * 1000 });
+      }
     }
     if (dragX.get() !== 0) {
       dragXAnimRef.current?.stop();
-      dragXAnimRef.current = animate(dragX, 0, { ...SHEET_SPRING, velocity: vx * 1000 });
+      if (prefersReducedMotionRef.current) {
+        dragX.set(0);
+      } else {
+        dragXAnimRef.current = animate(dragX, 0, { ...SHEET_SPRING, velocity: vx * 1000 });
+      }
     }
     if (verticalOverlay === 'notifications') {
       stopBotAnim();
@@ -593,9 +596,19 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
     const localStartY = (start.y - start.rect.top) * scaleFactor - BEZEL_INSET_PX;
 
     // Case 1: Vertical sheet (Notifications above OR Pixel Settings below) is open
-    // Unified 1:1 vertical scroll + seamless boundary-to-dismiss sliding for both mouse & touch
+    // Touch gets native pan-y momentum scrolling inside sheets; boundaries & mouse drags handle seamless sheet dismissal
     if (verticalOverlay !== 'none') {
       const scroller = start.scroller;
+      if (
+        start.pointerType === 'touch' &&
+        !start.swiped &&
+        scroller &&
+        Math.abs(scroller.scrollTop - start.startScrollTop) > 4
+      ) {
+        pointerStartRef.current = null;
+        return;
+      }
+
       const maxScroll = scroller ? Math.max(0, scroller.scrollHeight - scroller.clientHeight) : 0;
       const hasOverflow = maxScroll > 3;
       const scrollerAtTop = !scroller || scroller.scrollTop <= 3;
@@ -628,13 +641,13 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
             const inDismissEdge = localStartY >= VIEWPORT_PX - VERTICAL_EDGE_ZONE_PX;
             if (scrollerAtBottom || inDismissEdge) {
               captureVertical('y');
-            } else {
+            } else if (start.pointerType === 'mouse') {
               captureVertical('scroll');
             }
           } else {
-            // Swiping DOWN on Notifications: scroll back up if scrolled, else elastic rubber-band
+            // Swiping DOWN on Notifications: scroll back up if scrolled (mouse), or elastic rubber-band at top
             if (scroller && scroller.scrollTop > 3) {
-              captureVertical('scroll');
+              if (start.pointerType === 'mouse') captureVertical('scroll');
             } else {
               captureVertical('y');
             }
@@ -646,13 +659,13 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
             const inDismissEdge = localStartY <= VERTICAL_EDGE_ZONE_PX;
             if (scrollerAtTop || inDismissEdge) {
               captureVertical('y');
-            } else {
+            } else if (start.pointerType === 'mouse') {
               captureVertical('scroll');
             }
           } else {
-            // Swiping UP on Settings: scroll down through categories if more content below, else elastic rubber-band
+            // Swiping UP on Settings: scroll down if more content below (mouse), or elastic rubber-band at bottom
             if (scroller && !scrollerAtBottom) {
-              captureVertical('scroll');
+              if (start.pointerType === 'mouse') captureVertical('scroll');
             } else {
               captureVertical('y');
             }
@@ -664,11 +677,9 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
         const nextTop = scroller.scrollTop - stepDy;
         if (verticalOverlay === 'notifications' && stepDy < 0 && nextTop >= maxScroll) {
           scroller.scrollTop = maxScroll;
-          // Seamless handoff into dismissing Notifications once bottom of list is reached
           captureVertical('y');
         } else if (verticalOverlay === 'settings' && stepDy > 0 && nextTop <= 0) {
           scroller.scrollTop = 0;
-          // Seamless handoff into dismissing Settings once top of list is reached
           captureVertical('y');
         } else {
           scroller.scrollTop = Math.max(0, Math.min(maxScroll, nextTop));
@@ -973,285 +984,155 @@ export const WatchChassis: React.FC<WatchChassisProps> = ({
     }
   };
 
+  const caseTouchClass =
+    ((activeTile === 0 || !hasScrollOverflow) && !overlayOpen && !hasSubView) ||
+    (verticalOverlay !== 'none' && !hasScrollOverflow)
+      ? 'touch-none'
+      : 'touch-pan-y';
+
   return (
-    <div className="relative flex flex-col items-center select-none">
-      {/* Top Active Band / Watch Strap Stub */}
-      <div
-        className="h-14 w-[142px] rounded-t-[26px] border-x border-t border-white/[0.08] shadow-inner"
+    <WatchHardwareFrame
+      caseFinish={caseFinish}
+      activeTile={activeTile}
+      hapticsEnabled={hapticsEnabled}
+      hapticPulseSeq={hapticPulseSeq}
+      hapticColor={hapticColor}
+      showLegend={showLegend}
+      aodEnabled={aodEnabled}
+      brightnessScrimOpacity={brightnessScrimOpacity}
+      caseTouchClass={caseTouchClass}
+      crownRef={crownRef}
+      crownRibsRef={crownRibsRef}
+      onCrownStep={handleCrownStep}
+      onSideButtonPress={onSideButtonPress}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerCancel}
+      onClickCapture={handleClickCapture}
+    >
+      {/* Tile Content Stage: 120fps GPU MotionValue Horizontal + Vertical Parallax */}
+      <motion.div
+        className="relative h-full w-full will-change-transform"
         style={{
-          background: `linear-gradient(180deg, #0b0d12 0%, ${finish.lugColor} 80%, #090b0f 100%)`,
-          marginBottom: '-22px',
-          zIndex: 0,
+          x: stageX,
+          y: stageYOffset,
+          scale: stageScale,
+          opacity: aodEnabled && activeTile !== 0 ? 0.45 : stageOpacity,
+          filter: aodEnabled && activeTile !== 0 ? 'grayscale(0.75)' : undefined,
         }}
-      />
-
-      {/* Main 448x448 Circular Pixel Watch 3 (45mm) Hardware Chassis */}
-      <div className="relative z-10 flex h-[448px] w-[448px] items-center justify-center">
-        {/* Color-Tinted 1px Bezel Haptic Pulse Ring (180ms GPU-only) */}
-        {hapticsEnabled && hapticPulseSeq > 0 && (
-          <div
-            key={hapticPulseSeq}
-            aria-hidden="true"
-            className="animate-haptic-ring pointer-events-none absolute -inset-1.5 rounded-full border"
-            style={{
-              borderColor: hapticColor,
-              boxShadow: `0 0 18px ${hapticColor}66`,
-            }}
-          />
-        )}
-
-        {/* Side Button (2 o'clock) — Instant Emotions Check-In Shortcut */}
-        <button
-          type="button"
-          onClick={onSideButtonPress}
-          title="Side Button: Open Emotions (Space)"
-          aria-label="Side button: Open Emotions"
-          className="group absolute -right-[8px] top-[98px] z-0 flex h-[54px] w-[20px] origin-left rotate-[-28deg] items-center justify-end rounded-r-lg border border-white/15 shadow-lg transition-transform duration-150 hover:translate-x-[1px] active:translate-x-[-2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/70"
-          style={{ background: finish.crownGradient }}
-        >
-          <span
-            className={`mr-1 h-5 w-[2px] rounded-full transition-colors ${
-              activeTile === 1 ? 'bg-[#F0D57B]' : 'bg-white/30 group-hover:bg-[#F0D57B]'
-            }`}
-          />
-        </button>
-
-        {/* Interactive Rotating Crown (3 o'clock) */}
+      >
         <div
-          ref={crownRef}
-          className="absolute -right-[24px] top-1/2 z-20 flex h-[126px] w-8 -translate-y-1/2 flex-col items-center justify-between"
-          title="Rotating Crown: Scroll or click top/bottom to nudge (ArrowUp / ArrowDown)"
+          ref={stageRef}
+          inert={verticalOverlay !== 'none' || undefined}
+          aria-hidden={verticalOverlay !== 'none' || undefined}
+          className="relative h-full w-full"
         >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute top-[32px] left-1/2 flex h-[62px] w-[22px] -translate-x-1/2 flex-col items-center justify-between overflow-hidden rounded-r-[10px] rounded-l-[3px] border border-white/25 py-1.5 shadow-[4px_4px_16px_rgba(0,0,0,0.85)]"
-            style={{ background: finish.crownGradient }}
-          >
-            <div
-              ref={crownRibsRef}
-              className="flex w-full flex-col gap-[4px] transition-transform duration-150"
-              style={{ transform: 'translateY(-6px)' }}
-            >
-              {CROWN_RIBS.map((idx) => (
-                <div
-                  key={idx}
-                  className="mx-auto h-[1.5px] w-[14px] rounded-full bg-black/45 shadow-[0_1px_0_rgba(255,255,255,0.22)]"
-                />
-              ))}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => handleCrownStep(-1)}
-            aria-label="Rotate crown up"
-            className="relative z-10 flex h-[63px] w-8 items-start justify-center rounded-t-md pt-2 text-slate-400 transition-colors hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/70"
-          >
-            <ChevronUp className="h-4 w-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleCrownStep(1)}
-            aria-label="Rotate crown down"
-            className="relative z-10 flex h-[63px] w-8 items-end justify-center rounded-b-md pb-2 text-slate-400 transition-colors hover:text-white active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/70"
-          >
-            <ChevronDown className="h-4 w-4" />
-          </button>
+          {children}
         </div>
+      </motion.div>
 
-        {/* Outer Anodized Aluminum Watch Case + Domed Glass Rim (Full 448x448 Swipe Surface) */}
-        <div
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerCancel}
-          onClickCapture={handleClickCapture}
-          onDragStart={(e) => e.preventDefault()}
-          className={`relative flex h-[448px] w-[448px] items-center justify-center rounded-full p-[18px] shadow-[0_32px_90px_rgba(0,0,0,0.88),inset_0_2px_4px_rgba(255,255,255,0.25)] ${
-            ((activeTile === 0 || !hasScrollOverflow) && !overlayOpen && !hasSubView) ||
-            verticalOverlay !== 'none'
-              ? 'touch-none'
-              : 'touch-pan-y'
-          }`}
+      {/* Top Vertical Sheet (Notifications Tile Screen ABOVE Home — 1:1 GPU Slide) */}
+      {mountedSheet === 'notifications' && renderTopSheet && (
+        <motion.div
+          inert={verticalOverlay !== 'notifications' || undefined}
+          aria-hidden={verticalOverlay !== 'notifications' || undefined}
+          className="wear-sheet-host absolute inset-0 z-30 will-change-transform"
+          style={{ y: topSheetY }}
+        >
+          {renderTopSheet()}
+        </motion.div>
+      )}
+
+      {/* Bottom Vertical Sheet (Pixel Watch Wear OS 5 Settings BELOW Home — 1:1 GPU Slide) */}
+      {mountedSheet === 'settings' && renderBottomSheet && (
+        <motion.div
+          inert={verticalOverlay !== 'settings' || undefined}
+          aria-hidden={verticalOverlay !== 'settings' || undefined}
+          className="wear-sheet-host absolute inset-0 z-30 will-change-transform"
+          style={{ y: bottomSheetY }}
+        >
+          {renderBottomSheet()}
+        </motion.div>
+      )}
+
+      {/* Interactive Curved Left-Arc Back Chevron During Right-Swipe Back Peek */}
+      {hasSubView && (
+        <motion.div
+          className="pointer-events-none absolute inset-y-0 left-2 z-30 flex items-center will-change-transform"
           style={{
-            background: finish.outerGradient,
-            border: `1.5px solid ${finish.rimBorder}`,
+            opacity: backChevronOpacity,
+            scale: backChevronScale,
           }}
         >
-          {/* Black Domed 3D Bezel Ring */}
-          <div className="relative flex h-full w-full items-center justify-center rounded-full bg-black shadow-[inset_0_0_24px_rgba(255,255,255,0.08)]">
-            {/* Active 412x412 Circular AMOLED Display */}
-            <div
-              className="relative isolate h-[412px] w-[412px] overflow-clip rounded-full bg-[#121514] text-[#F4F6F5]"
-              style={{
-                clipPath: 'circle(50% at 50% 50%)',
-                maskImage: 'radial-gradient(circle closest-side, #000 99.6%, transparent 100%)',
-                WebkitMaskImage:
-                  'radial-gradient(circle closest-side, #000 99.6%, transparent 100%)',
-                boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.07)',
-              }}
-            >
-              {/* Tile Content Stage: 120fps GPU MotionValue Horizontal + Vertical Parallax */}
-              <motion.div
-                className="relative h-full w-full will-change-transform"
-                style={{
-                  x: stageX,
-                  y: stageYOffset,
-                  scale: stageScale,
-                  opacity: aodEnabled && activeTile !== 0 ? 0.45 : stageOpacity,
-                  filter: aodEnabled && activeTile !== 0 ? 'grayscale(0.75)' : undefined,
-                }}
-              >
-                <div
-                  ref={stageRef}
-                  inert={verticalOverlay !== 'none' || undefined}
-                  aria-hidden={verticalOverlay !== 'none' || undefined}
-                  className="relative h-full w-full"
-                >
-                  {children}
-                </div>
-              </motion.div>
-
-              {/* Top Vertical Sheet (Notifications Tile Screen ABOVE Home — 1:1 GPU Slide) */}
-              {mountedSheet === 'notifications' && renderTopSheet && (
-                <motion.div
-                  inert={verticalOverlay !== 'notifications' || undefined}
-                  aria-hidden={verticalOverlay !== 'notifications' || undefined}
-                  className="wear-sheet-host absolute inset-0 z-30 will-change-transform"
-                  style={{ y: topSheetY }}
-                >
-                  {renderTopSheet()}
-                </motion.div>
-              )}
-
-              {/* Bottom Vertical Sheet (Pixel Watch Wear OS 5 Settings BELOW Home — 1:1 GPU Slide) */}
-              {mountedSheet === 'settings' && renderBottomSheet && (
-                <motion.div
-                  inert={verticalOverlay !== 'settings' || undefined}
-                  aria-hidden={verticalOverlay !== 'settings' || undefined}
-                  className="wear-sheet-host absolute inset-0 z-30 will-change-transform"
-                  style={{ y: bottomSheetY }}
-                >
-                  {renderBottomSheet()}
-                </motion.div>
-              )}
-
-              {/* Interactive Curved Left-Arc Back Chevron During Right-Swipe Back Peek */}
-              {hasSubView && (
-                <motion.div
-                  className="pointer-events-none absolute inset-y-0 left-2 z-30 flex items-center will-change-transform"
-                  style={{
-                    opacity: backChevronOpacity,
-                    scale: backChevronScale,
-                  }}
-                >
-                  <div className="flex h-12 w-7 items-center justify-center rounded-full border border-white/20 bg-[#181C1B]/90 text-[#63D4A3] shadow-lg backdrop-blur-sm">
-                    <ChevronLeft className="h-4 w-4 stroke-[2.5]" />
-                  </div>
-                </motion.div>
-              )}
-
-              {/* Curved Right-Arc Wear OS Rotary Scrollbar (Zero-rerender MotionValue path) */}
-              {hasScrollOverflow && !aodEnabled && !panicActive && (
-                <CurvedScrollbarArc scrollProgress={scrollProgress} scrollActive={scrollActive} />
-              )}
-
-              {/* Curved Bottom Tile Indicator Dots (28px hit-height buttons with sleek 5px visual dots) */}
-              {!aodEnabled && !panicActive && !overlayOpen && !hasSubView && (
-                <div className="pointer-events-none absolute inset-x-0 bottom-[3px] z-30 flex items-center justify-center">
-                  <div className="pointer-events-auto flex items-center rounded-full border border-white/[0.08] bg-[#181C1B]/85 px-2.5 py-[3px] backdrop-blur-sm">
-                    {TILES.map((t) => {
-                      const isActive = t.id === activeTile;
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => onSelectTile(t.id)}
-                          aria-label={`Switch to ${t.label}`}
-                          aria-current={isActive ? 'true' : undefined}
-                          className="group -my-[10px] flex h-[28px] min-w-[14px] items-center justify-center rounded-full px-[4px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80"
-                        >
-                          <span
-                            aria-hidden="true"
-                            className={`h-[5px] rounded-full transition-all duration-200 ${
-                              isActive
-                                ? 'w-[14px] bg-[#63D4A3]'
-                                : 'w-[5px] bg-[#727E7A] group-hover:bg-[#A4B0AC]'
-                            }`}
-                          />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Ambient Wake Control when AOD is enabled on secondary tiles 1–7 */}
-              {aodEnabled && activeTile !== 0 && !panicActive && !overlayOpen && onWakeAod && (
-                <div className="pointer-events-none absolute inset-x-0 bottom-[26px] z-30 flex justify-center">
-                  <button
-                    type="button"
-                    onClick={onWakeAod}
-                    aria-label="Always-On Display dimming active. Tap to wake watch screen"
-                    className="pointer-events-auto rounded-full border border-[#63D4A3]/45 bg-[#121514]/92 px-3.5 py-1.5 text-[10.5px] font-semibold text-[#A4DCC0] shadow-lg transition-colors hover:bg-[#152920] hover:text-[#F4F6F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80"
-                  >
-                    Ambient · Tap to wake
-                  </button>
-                </div>
-              )}
-
-              {/* Watch Display Brightness Scrim (wired to brightnessPct) */}
-              {!aodEnabled && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 z-[35] rounded-full bg-black transition-opacity duration-200"
-                  style={{ opacity: brightnessScrimOpacity }}
-                />
-              )}
-
-              {/* Domed 3D Glass Specular Reflection Overlay */}
-              <div
-                className="pointer-events-none absolute inset-0 z-40 rounded-full"
-                style={{
-                  background:
-                    'radial-gradient(120% 75% at 28% 12%, rgba(255,255,255,0.11) 0%, rgba(255,255,255,0.02) 34%, transparent 56%)',
-                  boxShadow:
-                    'inset 0 1px 1px rgba(255,255,255,0.22), inset 0 -10px 24px rgba(0,0,0,0.45)',
-                }}
-              />
-            </div>
+          <div className="flex h-12 w-7 items-center justify-center rounded-full border border-white/20 bg-[#181C1B]/95 text-[#63D4A3] shadow-lg">
+            <ChevronLeft className="h-4 w-4 stroke-[2.5]" />
           </div>
-        </div>
-      </div>
+        </motion.div>
+      )}
 
-      {/* Bottom Active Band / Watch Strap Stub */}
-      <div
-        className="h-14 w-[142px] rounded-b-[26px] border-x border-b border-white/[0.08] shadow-inner"
-        style={{
-          background: `linear-gradient(0deg, #0b0d12 0%, ${finish.lugColor} 80%, #090b0f 100%)`,
-          marginTop: '-22px',
-          zIndex: 0,
-        }}
-      />
+      {/* Curved Right-Arc Wear OS Rotary Scrollbar (Zero-rerender MotionValue path) */}
+      {hasScrollOverflow && !aodEnabled && !panicActive && (
+        <CurvedScrollbarArc scrollProgress={scrollProgress} scrollActive={scrollActive} />
+      )}
 
-      {/* Compact Subtle Hardware Cue Legend Below Strap */}
-      {showLegend && (
-        <div className="mt-3 flex items-center gap-2.5 text-[11px] text-[#9CA3A0]">
-          <button
-            type="button"
-            onClick={onSideButtonPress}
-            className="flex items-center gap-1.5 rounded-md px-1 text-[#D1D6D4] transition-colors hover:text-[#F0D57B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/75"
+      {/* Curved Bottom Tile Navigation Stepper + Indicator Dots */}
+      {!aodEnabled && !panicActive && !overlayOpen && !hasSubView && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-[6px] z-30 flex items-center justify-center">
+          <nav
+            aria-label="Watch tile navigation"
+            className="pointer-events-auto flex items-center gap-1 rounded-full border border-white/[0.1] bg-[#181C1B]/95 px-1 py-[2px]"
           >
-            <Sun className="h-3.5 w-3.5 text-[#F0D57B]" />
-            <span>2 o&apos;clock: Emotions</span>
-          </button>
-          <span aria-hidden="true" className="text-[#4B5350]">·</span>
-          <span>Swipe ← → Tiles</span>
-          <span aria-hidden="true" className="text-[#4B5350]">·</span>
-          <span>Swipe ↑ ↓ Edge</span>
+            <button
+              type="button"
+              onClick={() =>
+                onSelectTile(((activeTile - 1 + TILES.length) % TILES.length) as TileId, false, 'left')
+              }
+              aria-label={`Previous tile (${TILES[(activeTile - 1 + TILES.length) % TILES.length].shortName})`}
+              className="flex h-[28px] w-[28px] items-center justify-center rounded-full text-[#D1D6D4] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80"
+            >
+              <ChevronLeft aria-hidden="true" className="h-3.5 w-3.5" />
+            </button>
+            <div aria-hidden="true" className="flex items-center gap-1 px-0.5">
+              {TILES.map((t) => {
+                const isActive = t.id === activeTile;
+                return (
+                  <span
+                    key={t.id}
+                    className={`h-[5px] rounded-full transition-all duration-200 ${
+                      isActive ? 'w-[12px] bg-[#63D4A3]' : 'w-[5px] bg-[#727E7A]'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                onSelectTile(((activeTile + 1) % TILES.length) as TileId, false, 'right')
+              }
+              aria-label={`Next tile (${TILES[(activeTile + 1) % TILES.length].shortName})`}
+              className="flex h-[28px] w-[28px] items-center justify-center rounded-full text-[#D1D6D4] transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80"
+            >
+              <ChevronLeft aria-hidden="true" className="h-3.5 w-3.5 rotate-180" />
+            </button>
+          </nav>
         </div>
       )}
-    </div>
+
+      {/* Ambient Wake Control when AOD is enabled on secondary tiles 1–7 */}
+      {aodEnabled && activeTile !== 0 && !panicActive && !overlayOpen && onWakeAod && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-[26px] z-30 flex justify-center">
+          <button
+            type="button"
+            onClick={onWakeAod}
+            aria-label="Always-On Display dimming active. Tap to wake watch screen"
+            className="pointer-events-auto rounded-full border border-[#63D4A3]/45 bg-[#121514]/92 px-3.5 py-1.5 text-[10.5px] font-semibold text-[#A4DCC0] shadow-lg transition-colors hover:bg-[#152920] hover:text-[#F4F6F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80"
+          >
+            Ambient · Tap to wake
+          </button>
+        </div>
+      )}
+    </WatchHardwareFrame>
   );
 };

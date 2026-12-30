@@ -3,14 +3,17 @@ import { useReducedMotion } from 'motion/react';
 import {
   Check,
   Heart,
+  Moon,
   Pause,
   Play,
   ShieldAlert,
+  Sun,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import { VOICE_PANIC_ANCHOR_STAGES } from '../../data/seedData';
+import { useBreathFrameLoop } from '../../hooks/useBreathCycleLoop';
 import { LiveBiometrics } from '../../types';
 import {
   playBreathCue,
@@ -98,9 +101,12 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [startHr, setStartHr] = useState(biometrics.hr);
   const [completionBanner, setCompletionBanner] = useState<string | null>(null);
+  const [oledDim, setOledDim] = useState(false);
 
+  const [sessionElapsedSec, setSessionElapsedSec] = useState(0);
   const ringRef = useRef<HTMLDivElement | null>(null);
   const elapsedMsRef = useRef(0);
+  const totalSessionMsRef = useRef(0);
   const prevCycleRef = useRef(0);
   const prevPhaseRef = useRef(-1);
   const sessionRunIdRef = useRef(0);
@@ -120,11 +126,14 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
     sessionRunIdRef.current += 1;
     spokenStageKeyRef.current = null;
     elapsedMsRef.current = 0;
+    totalSessionMsRef.current = 0;
     prevCycleRef.current = 0;
     prevPhaseRef.current = -1;
     setCompletionBanner(null);
+    setOledDim(false);
     setStageIdx(initialStage);
     setElapsedSec(0);
+    setSessionElapsedSec(0);
     setPaused(false);
     setVoiceError(null);
     setStartHr(biometricsHrRef.current);
@@ -149,6 +158,7 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
     stopSpeech();
     stopSanctuaryAudio();
     spokenStageKeyRef.current = null;
+    setOledDim(false);
     setSessionActive(false);
     setPaused(false);
     setVoiceError(null);
@@ -185,17 +195,18 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
     };
   }, []);
 
-  // Prefetch all grounding voice cues when entering screen or enabling voice
+  // Prefetch grounding voice cues only once a panic session begins (avoids idle requests when swiping past tile)
   useEffect(() => {
     if (!audioEnabled) {
       setVoiceError(null);
       return;
     }
+    if (!sessionActive) return;
     prefetchCalmAnchorCues(
       VOICE_PANIC_ANCHOR_STAGES.map((s) => s.spokenText),
       true
     );
-  }, [audioEnabled]);
+  }, [audioEnabled, sessionActive]);
 
   const cycleSec = elapsedSec % 14;
   const phaseIdx = cycleSec < 4 ? 0 : cycleSec < 8 ? 1 : 2;
@@ -215,56 +226,50 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
     speakCalmAnchor(stage.spokenText, true, setVoiceError);
   }, [sessionActive, stageIdx, audioEnabled, paused, stage.spokenText]);
 
-  // Soft breath chime on each 4-4-6 phase transition
+  // Soft breath chime on each 4-4-6 phase transition (avoid colliding with bell+voice at exact stage start)
   useEffect(() => {
     if (!sessionActive || paused) return;
     if (prevPhaseRef.current !== phaseIdx) {
+      const wasInitialEntry = prevPhaseRef.current === -1;
       prevPhaseRef.current = phaseIdx;
-      playBreathCue(audioEnabled, currentPhase.type);
+      if (!(wasInitialEntry && phaseIdx === 0 && audioEnabled)) {
+        playBreathCue(audioEnabled, currentPhase.type);
+      }
     }
   }, [sessionActive, phaseIdx, paused, audioEnabled, currentPhase.type]);
 
-  // 60fps rAF DOM scaling for breathing ring + 1Hz React state updates (90% fewer renders)
-  useEffect(() => {
-    if (!sessionActive || paused) return;
-    let rafId = 0;
-    let lastTs = performance.now();
+  // 60fps rAF DOM scaling for breathing ring + 1Hz React state updates via shared loop hook
+  useBreathFrameLoop(sessionActive && !paused, (dtSec) => {
+    elapsedMsRef.current += dtSec * 1000;
+    totalSessionMsRef.current += dtSec * 1000;
 
-    const frame = (nowTs: number) => {
-      const dt = Math.min(250, Math.max(0, nowTs - lastTs));
-      lastTs = nowTs;
-      elapsedMsRef.current += dt;
+    const cycleMs = elapsedMsRef.current % CYCLE_MS;
+    if (ringRef.current) {
+      const scale = prefersReducedMotion ? 1 : computePanicRingScale(cycleMs);
+      ringRef.current.style.transform = `scale(${scale.toFixed(4)})`;
+    }
 
-      const cycleMs = elapsedMsRef.current % CYCLE_MS;
-      if (ringRef.current) {
-        const scale = prefersReducedMotion ? 1 : computePanicRingScale(cycleMs);
-        ringRef.current.style.transform = `scale(${scale.toFixed(4)})`;
-      }
+    const nextSec = Math.floor(elapsedMsRef.current / 1000);
+    setElapsedSec((prev) => (prev === nextSec ? prev : nextSec));
 
-      const nextSec = Math.floor(elapsedMsRef.current / 1000);
-      setElapsedSec((prev) => (prev === nextSec ? prev : nextSec));
+    const nextTotalSec = Math.floor(totalSessionMsRef.current / 1000);
+    setSessionElapsedSec((prev) => (prev === nextTotalSec ? prev : nextTotalSec));
 
-      const cycleCount = Math.floor(elapsedMsRef.current / CYCLE_MS);
-      if (cycleCount > prevCycleRef.current) {
-        prevCycleRef.current = cycleCount;
-        setStageIdx((s) => (s + 1) % VOICE_PANIC_ANCHOR_STAGES.length);
-      }
+    const cycleCount = Math.floor(elapsedMsRef.current / CYCLE_MS);
+    if (cycleCount > prevCycleRef.current) {
+      prevCycleRef.current = cycleCount;
+      setStageIdx((s) => (s + 1) % VOICE_PANIC_ANCHOR_STAGES.length);
+    }
+  });
 
-      rafId = window.requestAnimationFrame(frame);
-    };
-
-    rafId = window.requestAnimationFrame(frame);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [sessionActive, paused, prefersReducedMotion]);
-
-  // Gentle simulated parasympathetic HR settling during active panic de-escalation
-  const simulatedDrop = Math.min(11, Math.floor(elapsedSec / 6));
+  // Gentle simulated parasympathetic HR settling during active panic de-escalation (monotonic across stage jumps)
+  const simulatedDrop = Math.min(11, Math.floor(sessionElapsedSec / 6));
   const liveSettlingHr = Math.max(58, startHr - simulatedDrop);
   const hrDelta = startHr - liveSettlingHr;
 
   const handleExitSteadier = () => {
     onHaptic('#63D4A3');
-    const durationMin = Math.max(1, Math.round(elapsedSec / 60));
+    const durationMin = Math.max(1, Math.round(sessionElapsedSec / 60));
     const endHr = Math.max(58, startHr - Math.max(4, simulatedDrop));
     const drop = Math.max(0, startHr - endHr);
 
@@ -386,14 +391,15 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
                 idleBorder="#282F2C"
                 selectedRadius="10px"
                 idleRadius="14px"
-                className="flex-col px-1 py-1 text-center"
+                aria-label={`Start Panic Anchor at stage ${s.step}: ${s.headline}`}
+                className="min-h-[42px] flex-col px-1 py-1 text-center"
                 onClick={() => {
                   onHaptic('#F0B0A3');
                   startSession(s.step - 1);
                 }}
               >
-                <span className="font-mono text-[9px] font-bold text-[#63D4A3]">0{s.step}</span>
-                <span className="mt-0.5 max-w-full truncate text-[8.5px] font-medium text-[#D1D6D4]">
+                <span className="font-mono text-[10px] font-bold text-[#63D4A3]">0{s.step}</span>
+                <span className="mt-0.5 max-w-full truncate text-[10px] font-medium text-[#D1D6D4]">
                   {s.headline.split(' ')[0]}
                 </span>
               </ExpressiveSegmentButton>
@@ -432,12 +438,18 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
     : computePanicRingScale(elapsedMsRef.current % CYCLE_MS);
 
   return (
-    <div className="animate-radial-reveal relative flex h-full w-full flex-col items-center justify-between bg-[#0D100F] px-10 pb-9 pt-8 text-center">
-      {/* Perimeter Panic Beacon Pulse Ring */}
-      <div
-        aria-hidden="true"
-        className="animate-panic-beacon pointer-events-none absolute inset-[10px] rounded-full border border-[#63D4A3]/25"
-      />
+    <div
+      className={`animate-radial-reveal relative flex h-full w-full flex-col items-center justify-between px-10 pb-9 pt-8 text-center transition-colors duration-300 ${
+        oledDim ? 'bg-black' : 'bg-[#0D100F]'
+      }`}
+    >
+      {/* Perimeter Panic Beacon Pulse Ring (suppressed in OLED dim mode) */}
+      {!oledDim && (
+        <div
+          aria-hidden="true"
+          className="animate-panic-beacon pointer-events-none absolute inset-[10px] rounded-full border border-[#63D4A3]/25"
+        />
+      )}
 
       {/* Outer Bezel 14s Breathing Cycle Progress Arc */}
       <CurvedEdgeArc
@@ -445,26 +457,30 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
         endAngle={359.5}
         progress={overallCycleProgress}
         radius={196}
-        strokeWidth={3.5}
-        color="#63D4A3"
-        trackColor="rgba(99,212,163,0.12)"
+        strokeWidth={oledDim ? 3 : 3.5}
+        color={oledDim ? 'rgba(99,212,163,0.65)' : '#63D4A3'}
+        trackColor={oledDim ? 'rgba(99,212,163,0.05)' : 'rgba(99,212,163,0.12)'}
       />
 
-      {/* Circular-Safe Top Header: Stage Headline + Biofeedback + Voice/Close */}
-      <div className="relative z-10 flex w-full max-w-[186px] flex-col items-center gap-1">
+      {/* Circular-Safe Top Header: Stage Headline + Biofeedback + Voice/Dim/Close */}
+      <div className="relative z-10 flex w-full max-w-[218px] flex-col items-center gap-1">
         <div className="text-center">
           <p
             aria-live="polite"
             aria-atomic="true"
-            className="font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-[#63D4A3] leading-none tabular-nums"
+            className={`font-mono text-[9px] font-semibold uppercase tracking-[0.12em] leading-none tabular-nums ${
+              oledDim ? 'text-[#8FA89D]' : 'text-[#63D4A3]'
+            }`}
           >
-            {`Stage ${stage.step}/4 · ${stage.headline}`}
+            {oledDim ? `OLED Dim · Stage ${stage.step}/4` : `Stage ${stage.step}/4 · ${stage.headline}`}
           </p>
-          <div className="mt-1 flex items-center justify-center gap-1.5 font-mono text-[9.5px] text-[#9CA3A0] leading-none tabular-nums">
-            <span className="text-[#E5E9E7]">
+          <div className="mt-1 flex items-center justify-center gap-1.5 font-mono text-[9.5px] leading-none text-[#9CA3A0] tabular-nums">
+            <span className={oledDim ? 'text-[#9CB3A9]' : 'text-[#E5E9E7]'}>
               <MicroRollNumber value={liveSettlingHr} /> bpm
             </span>
-            {hrDelta > 0 && <span className="text-[#63D4A3]">{`-${hrDelta}`}</span>}
+            {hrDelta > 0 && (
+              <span className={oledDim ? 'text-[#85A998]' : 'text-[#63D4A3]'}>{`-${hrDelta}`}</span>
+            )}
             <span aria-hidden="true">·</span>
             <span className="capitalize">{biometrics.cedaLevel}</span>
           </div>
@@ -496,30 +512,48 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
 
           <ExpressiveIconButton
             variant="outlined"
-            size={34}
+            size={36}
+            toggled={oledDim}
+            surfaceColor="#152920"
+            accentColor="#8FD8B5"
+            borderColor="#2A4D3D"
+            ariaLabel={oledDim ? 'Wake full screen brightness' : 'Switch to OLED low-power dim mode'}
+            title={oledDim ? 'Wake Screen' : 'OLED Dim Mode'}
+            onClick={() => {
+              onHaptic();
+              setOledDim((d) => !d);
+            }}
+          >
+            {oledDim ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+          </ExpressiveIconButton>
+
+          <ExpressiveIconButton
+            variant="outlined"
+            size={40}
             ariaLabel="Stop Voice Panic Anchor"
             onClick={() => {
               onHaptic();
               stopSessionToStandby();
             }}
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4" />
           </ExpressiveIconButton>
         </div>
       </div>
 
-      {/* Center Breathing Ring Flanked by Restored Animated Voice Waveform Bars */}
+      {/* Center Breathing Ring Flanked by Animated Voice Waveform Bars */}
       <div className="relative z-10 flex items-center justify-center gap-4">
-        {/* Left Voice Waveform Visualizer */}
         <div
-          className="flex h-8 items-center gap-[3px]"
+          className={`flex h-8 items-center gap-[3px] ${oledDim ? 'opacity-20' : ''}`}
           aria-hidden="true"
         >
           {WAVE_BARS.map((bar, i) => (
             <span
               key={`wl-${i}`}
               className={`w-[2.5px] rounded-full transition-opacity duration-300 ${
-                waveActive ? 'animate-wave-bar bg-[#63D4A3]/80 opacity-100' : 'bg-[#3C4642] opacity-40'
+                waveActive && !oledDim
+                  ? 'animate-wave-bar bg-[#63D4A3]/80 opacity-100'
+                  : 'bg-[#3C4642] opacity-40'
               }`}
               style={{
                 height: `${bar.height}px`,
@@ -533,41 +567,52 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
         <div className="relative flex h-[116px] w-[116px] items-center justify-center">
           <div
             ref={ringRef}
-            className="absolute inset-0 rounded-full border border-[#63D4A3] will-change-transform"
+            className="absolute inset-0 rounded-full border will-change-transform"
             style={{
               transform: `scale(${initialRingScale.toFixed(4)})`,
-              background:
-                'radial-gradient(circle, rgba(99,212,163,0.16) 0%, rgba(99,212,163,0.05) 68%, rgba(99,212,163,0.02) 100%)',
-              boxShadow: '0 0 24px rgba(99,212,163,0.16)',
+              borderColor: oledDim ? 'rgba(99,212,163,0.45)' : '#63D4A3',
+              background: oledDim
+                ? 'transparent'
+                : 'radial-gradient(circle, rgba(99,212,163,0.16) 0%, rgba(99,212,163,0.05) 68%, rgba(99,212,163,0.02) 100%)',
+              boxShadow: oledDim ? 'none' : '0 0 24px rgba(99,212,163,0.16)',
             }}
           />
           <div className="relative z-10 flex flex-col items-center">
             <span
               aria-live="polite"
               aria-atomic="true"
-              className="text-[9px] font-semibold uppercase tracking-[0.16em] text-[#63D4A3]"
+              className={`text-[10px] font-semibold uppercase tracking-[0.14em] ${
+                oledDim ? 'text-[#8FA89D]' : 'text-[#63D4A3]'
+              }`}
             >
               {currentPhase.label}
             </span>
-            <span className="mt-0.5 font-mono text-[34px] font-bold leading-none text-[#F4F6F5] tabular-nums">
+            <span
+              className={`mt-0.5 font-mono text-[34px] font-bold leading-none tabular-nums ${
+                oledDim ? 'text-[#9CB3A9]' : 'text-[#F4F6F5]'
+              }`}
+            >
               {countdown}
             </span>
-            <span className="mt-1 text-[8.5px] font-medium text-[#9CA3A0]">
-              4 · 4 · 6 pace
-            </span>
+            {!oledDim && (
+              <span className="mt-1 text-[10px] font-medium text-[#9CA3A0]">
+                4 · 4 · 6 pace
+              </span>
+            )}
           </div>
         </div>
 
-        {/* Right Voice Waveform Visualizer (mirrored) */}
         <div
-          className="flex h-8 items-center gap-[3px]"
+          className={`flex h-8 items-center gap-[3px] ${oledDim ? 'opacity-20' : ''}`}
           aria-hidden="true"
         >
           {WAVE_BARS_REVERSED.map((bar, i) => (
             <span
               key={`wr-${i}`}
               className={`w-[2.5px] rounded-full transition-opacity duration-300 ${
-                waveActive ? 'animate-wave-bar bg-[#63D4A3]/80 opacity-100' : 'bg-[#3C4642] opacity-40'
+                waveActive && !oledDim
+                  ? 'animate-wave-bar bg-[#63D4A3]/80 opacity-100'
+                  : 'bg-[#3C4642] opacity-40'
               }`}
               style={{
                 height: `${bar.height}px`,
@@ -578,15 +623,15 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
         </div>
       </div>
 
-      {/* Interactive 4-Stage Grounding Stepper Dots (36x36px touch hit zones with sleek 5px visual dots) */}
+      {/* Interactive 4-Stage Grounding Stepper Dots (non-overlapping 32x32px hit targets) */}
       <div className="relative z-10 flex flex-col items-center gap-1">
-        {voiceError && audioEnabled && (
-          <p role="status" aria-live="polite" className="text-[8.5px] font-medium text-[#9CA3A0]">
+        {voiceError && audioEnabled && !oledDim && (
+          <p role="status" aria-live="polite" className="text-[10px] font-medium text-[#9CA3A0]">
             {voiceError}
           </p>
         )}
 
-        <div className="flex items-center justify-center gap-0.5">
+        <div className="flex items-center justify-center gap-1.5">
           {VOICE_PANIC_ANCHOR_STAGES.map((s, idx) => {
             const active = idx === stageIdx;
             return (
@@ -600,7 +645,7 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
                 }}
                 aria-label={`Jump to stage ${s.step}: ${s.headline}`}
                 aria-current={active ? 'step' : undefined}
-                className="group -my-[13px] flex h-[36px] min-w-[36px] items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80"
+                className="group flex h-[32px] min-w-[32px] items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80"
               >
                 <span
                   aria-hidden="true"
@@ -614,8 +659,8 @@ export const VoicePanicAnchorTile: React.FC<VoicePanicAnchorTileProps> = ({
         </div>
       </div>
 
-      {/* Soothing Sanctuary Ambient Audio Mini-Bar */}
-      <div className="relative z-10 w-full max-w-[254px]">
+      {/* Soothing Sanctuary Ambient Audio Mini-Bar (hidden visually when OLED dim mode is enabled) */}
+      <div className={`relative z-10 w-full max-w-[254px] ${oledDim ? 'invisible h-8' : ''}`}>
         <SanctuaryAudioBar autoPlay={audioEnabled} audioEnabled={audioEnabled} compact onHaptic={onHaptic} />
       </div>
 

@@ -158,7 +158,7 @@ export const StepCounterTile: React.FC<StepCounterTileProps> = React.memo(({
                     />
                   </div>
                   <span
-                    className={`font-mono text-[8.5px] leading-none ${
+                    className={`font-mono text-[10px] leading-none ${
                       bar.isToday ? 'font-bold text-white' : 'text-[#8C999B]'
                     }`}
                   >
@@ -174,10 +174,10 @@ export const StepCounterTile: React.FC<StepCounterTileProps> = React.memo(({
       {/* Bottom Material 3 Expressive Tonal Action Pill Nestled in the 6 O'Clock Horseshoe Opening */}
       <div className="relative z-10 flex items-center justify-center">
         <ExpressiveButton
-          size="sm"
+          size="md"
           surfaceColor={goalReached ? '#133025' : '#11272C'}
           accentColor={accent}
-          borderColor="transparent"
+          borderColor={goalReached ? 'rgba(124,232,185,0.34)' : 'rgba(79,216,235,0.3)'}
           leadingIcon={<Plus className="h-3.5 w-3.5 stroke-[2.4]" />}
           onClick={() => {
             onHaptic(accent);

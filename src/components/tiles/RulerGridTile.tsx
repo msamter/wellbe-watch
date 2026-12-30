@@ -23,6 +23,7 @@ import {
 import {
   CONTEXT_TAGS,
   EmotionIconKey,
+  LiveBiometrics,
   MoodEntry,
   RULER_EMOTIONS_16,
   RULER_THEMES,
@@ -38,6 +39,7 @@ import {
 
 interface RulerGridTileProps {
   timeText: string;
+  biometrics?: Pick<LiveBiometrics, 'hr' | 'cedaLevel'>;
   preselectedTags: string[];
   onLogMood: (quadrant: RulerQuadrant, emotion: string, tags: string[]) => MoodEntry;
   onToggleTag?: (moodId: string, tag: string) => void;
@@ -131,6 +133,7 @@ const RULER_EMOTIONS_LAYOUT = RULER_EMOTIONS_16.map((item) => {
 
 export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
   timeText,
+  biometrics,
   preselectedTags,
   onLogMood,
   onToggleTag,
@@ -155,6 +158,10 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
 
   useEffect(() => {
     if (backSignal > 0) {
+      if (selectTimerRef.current) {
+        window.clearTimeout(selectTimerRef.current);
+        selectTimerRef.current = null;
+      }
       setLoggedEntry(null);
       setSelectedEmotion(null);
       setDismissPaused(false);
@@ -316,7 +323,7 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
                         }
                       : undefined
                   }
-                  className={`rounded-full border px-2 py-[2.5px] text-[9px] font-semibold transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/75 ${
+                  className={`min-h-[28px] rounded-full border px-2.5 py-1 text-[10px] font-semibold transition-all whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/75 ${
                     active
                       ? 'shadow-sm'
                       : 'border-[#313835] bg-[#141817]/90 text-[#D1D6D4] hover:border-[#4A5550]'
@@ -389,6 +396,18 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
     );
   }
 
+  const hr = biometrics?.hr ?? 72;
+  const ceda = biometrics?.cedaLevel ?? 'calm';
+  const suggestedEmotions = new Set<string>(
+    ceda === 'elevated' || hr >= 95
+      ? ['Stressed', 'Overwhelmed']
+      : ceda === 'moderate' || hr >= 85
+        ? ['Anxious', 'Drained']
+        : hr < 72 && ceda === 'calm'
+          ? ['Calm', 'Rested']
+          : ['Content', 'Energized']
+  );
+
   // Primary Circular 16-Emotion Watch Face — Full-Bleed Enlarged Bubbles with Color-Matched Selection Glow
   return (
     <div className="relative h-full w-full bg-[#101312]">
@@ -408,6 +427,34 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
         }}
       />
 
+      {/* Non-color RULER axis cues tucked cleanly into unobstructed ring runways */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-[91px] left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#232826] bg-[#101312]/95 px-2 py-[2px] font-mono text-[8.5px] font-semibold uppercase tracking-[0.07em] text-[#9CA3A0] leading-none"
+      >
+        ↑ High Energy
+      </span>
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-[292px] left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#232826] bg-[#101312]/95 px-2 py-[2px] font-mono text-[8.5px] font-semibold uppercase tracking-[0.07em] text-[#9CA3A0] leading-none"
+      >
+        ↓ Low Energy
+      </span>
+      <span
+        aria-hidden="true"
+        style={{ top: `${CENTER_Y}px` }}
+        className="pointer-events-none absolute left-[10px] z-10 -translate-y-1/2 font-mono text-[11px] font-bold text-[#9CA3A0]"
+      >
+        −
+      </span>
+      <span
+        aria-hidden="true"
+        style={{ top: `${CENTER_Y}px` }}
+        className="pointer-events-none absolute right-[10px] z-10 -translate-y-1/2 font-mono text-[11px] font-bold text-[#9CA3A0]"
+      >
+        +
+      </span>
+
       {/* 16 Enlarged Circular Emotion Buttons (12 Outer 76px + 4 Inner 88px filling the center space) */}
       {RULER_EMOTIONS_LAYOUT.map(({ item, isInner, circleSize, pos, center }) => {
         const theme = RULER_THEMES[item.quadrant];
@@ -415,6 +462,8 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
         const Icon = EMOTION_ICONS[item.icon];
         const isSelected = selectedEmotion === item.emotion;
         const isDimmed = Boolean(selectedEmotion && !isSelected);
+        const isSuggested = Boolean(biometrics) && suggestedEmotions.has(item.emotion);
+        const isLongName = item.emotion.length >= 10;
 
         const activeGlowShadow = `0 0 6px rgba(${selectedStyle.glowRgb}, 0.62), 0 0 14px rgba(${selectedStyle.glowRgb}, 0.40), 0 0 22px rgba(${selectedStyle.glowRgb}, 0.18)`;
 
@@ -422,7 +471,12 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
           <motion.button
             key={item.emotion}
             type="button"
-            title={`${item.emotion} (${theme.name}: ${theme.energyLabel} · ${theme.valenceLabel})`}
+            aria-label={`${item.emotion}, ${theme.energyLabel}, ${theme.valenceLabel}${
+              isSuggested ? ', likely match for live biometrics' : ''
+            }`}
+            title={`${item.emotion} (${theme.name}: ${theme.energyLabel} · ${theme.valenceLabel}${
+              isSuggested ? ' · Biometrics match' : ''
+            })`}
             onClick={() => handleDirectSelect(item.quadrant, item.emotion, center)}
             animate={{
               scale: prefersReducedMotion ? 1 : isSelected ? 1.08 : isDimmed ? 0.94 : 1,
@@ -437,22 +491,37 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
                 top: `${pos.top}px`,
                 width: `${circleSize}px`,
                 height: `${circleSize}px`,
-                zIndex: isSelected ? 30 : 1,
-                borderColor: isSelected ? selectedStyle.border : theme.border,
+                zIndex: isSelected ? 30 : isSuggested ? 2 : 1,
+                borderColor: isSelected ? selectedStyle.border : isSuggested ? theme.accent : theme.border,
                 background: isSelected
                   ? selectedStyle.fill
                   : `linear-gradient(155deg, ${theme.surface} 0%, #1C201F 145%)`,
                 color: isSelected ? selectedStyle.ink : theme.accent,
-                boxShadow: isSelected ? activeGlowShadow : 'inset 0 1px 0 rgba(255,255,255,0.06)',
+                boxShadow: isSelected
+                  ? activeGlowShadow
+                  : isSuggested
+                    ? `0 0 10px rgba(${selectedStyle.glowRgb}, 0.16), inset 0 1px 0 rgba(255,255,255,0.10)`
+                    : 'inset 0 1px 0 rgba(255,255,255,0.06)',
                 '--emotion-hover-border': theme.accent,
                 '--emotion-hover-glow': `rgba(${selectedStyle.glowRgb}, 0.34)`,
                 '--emotion-hover-inset': `rgba(${selectedStyle.glowRgb}, 0.16)`,
               } as React.CSSProperties
             }
-            className={`group absolute flex flex-col items-center justify-center gap-[4px] rounded-full border px-1 text-center transition-[background,color,border-color,box-shadow] duration-200 ease-out hover:z-20 focus-visible:z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80 focus-visible:ring-offset-1 focus-visible:ring-offset-[#101312] ${
+            className={`group absolute flex flex-col items-center justify-center gap-[3px] rounded-full border ${
+              isLongName ? 'px-1' : 'px-1.5'
+            } text-center transition-[background,color,border-color,box-shadow] duration-200 ease-out hover:z-20 focus-visible:z-20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80 focus-visible:ring-offset-1 focus-visible:ring-offset-[#101312] ${
               isSelected ? '' : 'emotion-btn-idle'
             }`}
           >
+            {/* Subtle Biometric Match Dot (non-color paired indicator) */}
+            {isSuggested && !isSelected && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-[6px] h-[4px] w-[4px] rounded-full"
+                style={{ backgroundColor: theme.accent }}
+              />
+            )}
+
             {/* Expanding Color Halo Ring on Selection */}
             {isSelected && !prefersReducedMotion && (
               <motion.span
@@ -469,6 +538,7 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
             )}
 
             <Icon
+              aria-hidden="true"
               className={
                 isInner
                   ? 'relative z-10 h-[20px] w-[20px] shrink-0 stroke-[1.9]'
@@ -478,8 +548,12 @@ export const RulerGridTile: React.FC<RulerGridTileProps> = React.memo(({
             <span
               className={
                 isInner
-                  ? 'relative z-10 max-w-full truncate text-[11px] font-semibold leading-none tracking-[-0.015em]'
-                  : 'relative z-10 max-w-full truncate text-[10px] font-semibold leading-none tracking-[-0.015em]'
+                  ? isLongName
+                    ? 'relative z-10 whitespace-nowrap text-[9.5px] font-semibold leading-[1.08] tracking-[-0.025em]'
+                    : 'relative z-10 max-w-full break-words text-[11px] font-semibold leading-[1.08] tracking-[-0.015em]'
+                  : isLongName
+                    ? 'relative z-10 whitespace-nowrap text-[8.6px] font-semibold leading-[1.08] tracking-[-0.03em]'
+                    : 'relative z-10 max-w-full break-words text-[10px] font-semibold leading-[1.08] tracking-[-0.015em]'
               }
             >
               {item.emotion}

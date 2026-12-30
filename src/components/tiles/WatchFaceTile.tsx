@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import {
   BarChart3,
   BatteryCharging,
@@ -6,6 +6,8 @@ import {
   BatteryLow,
   BatteryMedium,
   Bell,
+  Check,
+  Plus,
   ShieldAlert,
   Sun,
   Wifi,
@@ -34,6 +36,8 @@ interface WatchFaceTileProps {
   unreadCount: number;
   isSyncing?: boolean;
   onJumpTile: (tile: TileId, radial?: boolean) => void;
+  onQuickRepeatMood?: () => void;
+  onQuickSigh?: () => void;
   onLaunchPanic: () => void;
   onOpenNotifications: () => void;
   onToggleCharging?: () => void;
@@ -51,12 +55,21 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
   unreadCount,
   isSyncing = false,
   onJumpTile,
+  onQuickRepeatMood,
+  onQuickSigh,
   onLaunchPanic,
   onOpenNotifications,
   onToggleCharging,
   onWakeAod,
   onHaptic,
 }) => {
+  const [quickRepeated, setQuickRepeated] = useState(false);
+  const repeatTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (repeatTimerRef.current) window.clearTimeout(repeatTimerRef.current);
+    };
+  }, []);
   const topLeftPathId = useId();
   const topRightPathId = useId();
   const theme = RULER_THEMES[latestMood?.quadrant || 'green'];
@@ -116,7 +129,7 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
           {dateStr}
         </span>
         <span
-          className={`mt-1 block font-sans font-light leading-[0.86] tracking-[-0.05em] text-transparent tabular-nums ${
+          className={`aod-clock-face mt-1 block font-sans font-light leading-[0.86] tracking-[-0.05em] text-transparent tabular-nums ${
             isCompactClock ? 'text-[120px]' : 'text-[110px]'
           }`}
           style={{
@@ -197,7 +210,7 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
       {(isOffline || isStandaloneWifi) && (
         <span
           aria-label={isOffline ? 'Watch offline, local vault only' : 'Standalone Wi-Fi connected'}
-          className={`absolute top-[46px] left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 rounded-full border px-2 py-[2px] font-mono text-[8.5px] font-medium whitespace-nowrap ${
+          className={`absolute top-[52px] left-1/2 z-20 inline-flex -translate-x-1/2 items-center gap-1 rounded-full border px-2 py-[2px] font-mono text-[10px] font-medium whitespace-nowrap ${
             isOffline
               ? 'border-[#685B3A] bg-[#242017]/95 text-[#E8C96D]'
               : 'border-[#3A4D5E] bg-[#18222B]/95 text-[#B0CCE5]'
@@ -311,35 +324,70 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
           {clockStr}
         </div>
 
-        {/* Live Mood Status Interactive Pill -> Opens Mood Log (03) */}
-        <ExpressiveButton
-          size="xs"
-          onClick={() => {
-            onHaptic(theme.accent);
-            onJumpTile(3, true);
-          }}
-          aria-label={`Recent mood ${latestMood?.emotion || 'Calm'}, ${
-            latestMood ? formatRelativeTime(latestMood.timestamp) : 'Now'
-          }. Open Mood Log`}
-          title="Open Mood Log"
-          surfaceColor={theme.surface}
-          borderColor={theme.border}
-          accentColor={theme.accent}
-          className="mt-2.5 px-3.5 text-[11.5px]"
-          leadingIcon={
-            <span
-              className="h-2.5 w-2.5 rounded-full transition-colors duration-[350ms]"
-              style={{ backgroundColor: theme.accent }}
-            />
-          }
-          trailingIcon={
-            <span className="font-mono text-[10px] font-medium text-[#D1D6D4]/80 tabular-nums">
-              {latestMood ? formatRelativeTime(latestMood.timestamp) : 'Now'}
-            </span>
-          }
-        >
-          {latestMood?.emotion || 'Calm'}
-        </ExpressiveButton>
+        {/* Live Mood Status Interactive Pill + 1-Tap Repeat Action */}
+        <div className="mt-2.5 flex items-center justify-center gap-1.5">
+          <ExpressiveButton
+            size="xs"
+            onClick={() => {
+              onHaptic(theme.accent);
+              onJumpTile(3, true);
+            }}
+            aria-label={`Recent mood ${latestMood?.emotion || 'Calm'}, ${
+              latestMood ? formatRelativeTime(latestMood.timestamp) : 'Now'
+            }. Open Mood Log`}
+            title="Open Mood Log"
+            surfaceColor={theme.surface}
+            borderColor={theme.border}
+            accentColor={theme.accent}
+            className="px-3 text-[11.5px]"
+            leadingIcon={
+              <span
+                className="h-2.5 w-2.5 rounded-full transition-colors duration-[350ms]"
+                style={{ backgroundColor: theme.accent }}
+              />
+            }
+            trailingIcon={
+              <span className="font-mono text-[10px] font-medium text-[#D1D6D4]/80 tabular-nums">
+                {latestMood ? formatRelativeTime(latestMood.timestamp) : 'Now'}
+              </span>
+            }
+          >
+            {latestMood?.emotion || 'Calm'}
+          </ExpressiveButton>
+
+          {onQuickRepeatMood && (
+            <button
+              type="button"
+              onClick={() => {
+                onHaptic(theme.accent);
+                onQuickRepeatMood();
+                setQuickRepeated(true);
+                if (repeatTimerRef.current) window.clearTimeout(repeatTimerRef.current);
+                repeatTimerRef.current = window.setTimeout(() => setQuickRepeated(false), 1800);
+              }}
+              aria-label={`Log ${latestMood?.emotion || 'Calm'} again with one tap`}
+              title={`1-tap log ${latestMood?.emotion || 'Calm'} again`}
+              style={{
+                backgroundColor: quickRepeated ? theme.accent : theme.surface,
+                borderColor: theme.border,
+                color: quickRepeated ? '#0B1A13' : theme.accent,
+              }}
+              className="wear-press flex min-h-[32px] items-center gap-1 rounded-full border px-2.5 text-[10.5px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#63D4A3]/80"
+            >
+              {quickRepeated ? (
+                <>
+                  <Check aria-hidden="true" className="h-3 w-3 stroke-[2.5]" />
+                  <span>Logged</span>
+                </>
+              ) : (
+                <>
+                  <Plus aria-hidden="true" className="h-3 w-3 stroke-[2.5]" />
+                  <span>Same</span>
+                </>
+              )}
+            </button>
+          )}
+        </div>
 
         {/* Live HR micro-readout with M3 Expressive Morph Loader while syncing */}
         <div className="mt-1.5 flex items-center gap-2 font-mono text-[10.5px] text-[#9CA3A0] tabular-nums">
@@ -419,27 +467,31 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
         </div>
       </div>
 
-      {/* Subtle Bottom-Left Somatic Resets Quick-Launch (symmetrical with Notification Bell) */}
+      {/* Subtle Bottom-Left Instant 1-Minute Physiological Sigh Quick-Launch */}
       <ExpressiveIconButton
-        size={32}
+        size={40}
         onClick={() => {
           onHaptic('#63D4A3');
-          onJumpTile(2, true);
+          if (onQuickSigh) {
+            onQuickSigh();
+          } else {
+            onJumpTile(2, true);
+          }
         }}
-        ariaLabel="Open Somatic Resets"
+        ariaLabel={onQuickSigh ? 'Start quick 1-minute Physiological Sigh reset' : 'Open Somatic Resets'}
         surfaceColor="#1C211F"
         borderColor="#343B38"
         accentColor="#A4DCC0"
-        className="absolute bottom-[52px] left-[76px] z-20"
-        title="Open Somatic Resets"
+        className="absolute bottom-[54px] left-[76px] z-20"
+        title={onQuickSigh ? 'Instant 1m Physiological Sigh' : 'Open Somatic Resets'}
       >
-        <Wind className="h-3.5 w-3.5" />
+        <Wind className="h-4 w-4" />
       </ExpressiveIconButton>
 
       {/* Subtle Bottom Notification Indicator Button */}
       {unreadCount > 0 && (
         <ExpressiveIconButton
-          size={32}
+          size={40}
           onClick={() => {
             onHaptic();
             onOpenNotifications();
@@ -448,10 +500,10 @@ export const WatchFaceTile: React.FC<WatchFaceTileProps> = React.memo(({
           surfaceColor="#1C211F"
           borderColor="#343B38"
           accentColor="#E8C96D"
-          className="absolute bottom-[52px] right-[76px] z-20"
+          className="absolute bottom-[54px] right-[76px] z-20"
           title="Swipe down from Home for WELLBE+ notifications"
         >
-          <Bell className="h-3.5 w-3.5" />
+          <Bell className="h-4 w-4" />
         </ExpressiveIconButton>
       )}
     </div>
